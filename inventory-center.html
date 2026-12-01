@@ -79,11 +79,29 @@ else if(formKind==='edit'){
 else{const date=$('fDate').value,cost=Number($('fCost').value);if(!date||n<=0||!Number.isFinite(cost)||cost<0)throw Error('Ngày, số lượng hoặc vốn nhập không hợp lệ');if(i.kind==='retail'&&!Number.isInteger(n))throw Error('Số lượng hàng bán phải là số nguyên');if(!confirm('Nhập thêm '+qty(n)+' '+i.unit+' '+i.name+' với tổng vốn '+money(cost)+'?'))return;if(i.kind==='retail')await rpc('cct_cost_batches_admin_v1',{p_action:'add',p_product_id:i.id,p_received_on:date,p_quantity:n,p_unit_cost:Number((cost/n).toFixed(8)),p_note:note});else await rpc('cct_ingredient_receive_sku_v1',{p_ingredient_id:i.id,p_received_on:date,p_quantity:n,p_total_cost:cost,p_note:note});}
 closeForm();await load();$('status').textContent='Đã lưu thành công · '+i.name;try{const c=new BroadcastChannel('cct_costs_v1');c.postMessage({changed:true});c.close();}catch(e){}
 }catch(err){$('formError').textContent=err.message;}finally{busy=false;$('saveForm').disabled=false;}}
+async function showInlineHistory(){
+ const i=allItems().find(x=>x.key===selected),panel=$('inlineHistory');if(!i||!panel)return;
+ if(!panel.hidden){panel.hidden=true;return}
+ panel.hidden=false;panel.innerHTML='<p class="muted">Đang tải lịch sử của '+esc(i.name)+'…</p>';const key=selected;
+ try{
+  if(i.kind==='retail'){
+   const rows=await rpc('cct_stock_history_v2',{p_product_id:i.id,p_limit:50});if(key!==selected)return;
+   panel.innerHTML='<h3>Lịch sử điều chỉnh tồn · '+esc(i.name)+'</h3><p class="muted">Các lô vốn đã nằm ngay phía trên. Đây là lịch sử kiểm kho, không phải danh sách đơn bán.</p>'+
+   (rows.length?rows.map(x=>'<div class="fifo-entry"><b>'+esc(String(x.changed_at||'').slice(0,10))+'</b> · '+esc(x.old_qty??'—')+' → '+esc(x.new_qty??'—')+' phần · '+esc(x.reason||x.action||'Điều chỉnh')+'</div>').join(''):'<p class="muted">Chưa có lần điều chỉnh tồn.</p>');
+  }else{
+   const [rows,counts]=await Promise.all([rpc('cct_ingredient_fifo_history_v1',{p_ingredient_id:i.id,p_limit:100}),rpc('cct_ingredient_physical_count_v1',{p_action:'history',p_ingredient_id:i.id})]);if(key!==selected)return;
+   panel.innerHTML='<h3>Lịch sử phân bổ FIFO · '+esc(i.name)+'</h3><p class="muted">Đã dùng bao nhiêu, cho đơn/mẻ nào, từ lô nhập nào.</p>'+
+   (rows.length?rows.map(x=>'<div class="fifo-entry"><b>'+esc(x.happened||'—')+' · Lô #'+esc(x.lot_id)+'</b><div>'+esc(x.kind)+' '+esc(x.ref||'')+' · '+qty(x.used)+' '+esc(i.unit)+' · '+money(x.cost)+'</div></div>').join(''):'<p class="muted">Chưa có phân bổ FIFO được ghi nhận.</p>')+
+   '<h3 style="margin-top:16px">Lịch sử kiểm kê</h3>'+
+   (counts.length?counts.map(x=>'<div class="fifo-entry"><b>'+esc(String(x.counted_at).slice(0,10))+'</b> · Đếm '+qty(x.counted_quantity)+' '+esc(i.unit)+' / FIFO lúc kiểm '+qty(x.fifo_quantity_at_count)+' '+esc(i.unit)+'<div>'+esc(x.note||'')+'</div></div>').join(''):'<p class="muted">Chưa có lần kiểm kê.</p>');
+  }
+ }catch(e){panel.innerHTML='<p class="error">Không tải được lịch sử: '+esc(e.message)+'</p>'}
+}
 function openFrame(action){const i=allItems().find(x=>x.key===selected);if(!i)return;let src=action==='waste'?'./waste.html':'./inventory-costs.html';$('frameTitle').textContent=action==='waste'?'Hao hụt / Hàng hỏng':'Sổ lô & FIFO';$('frameHint').textContent=i.name+' · '+(action==='waste'?'Chọn đúng lô và lượng hỏng':'Chỉnh lô đã nhập hoặc xem toàn bộ lịch sử');if(action==='full'){try{localStorage.setItem('cct_cost_item_v2',selected);}catch(e){}src+='?focus='+encodeURIComponent(selected);}else src+='?item='+encodeURIComponent(i.name);$('detailFrame').src=src;$('frameOverlay').hidden=false;}
 $('list').onclick=e=>{const b=e.target.closest('[data-key]');if(b){selected=b.dataset.key;render();}};
 async function saveMenu(action,value){if(busy)return;const p=products.find(x=>'p:'+x.id===selected);if(!p)return;const vis=action==='visibility';if(vis&&Boolean(p.is_active)===value)return;const preorder=Array.isArray(p.categories)&&p.categories.includes('dattruoc')||p.category==='dattruoc';if(!vis&&preorder===value)return;if(!vis&&!value&&Number(p.stock_qty)===0){$('status').textContent='Cần nhập tồn trước khi chuyển Có sẵn.';return;}busy=true;const buttons=$('detail').querySelectorAll('[data-action="visibility"],[data-action="preorder"]');buttons.forEach(x=>x.disabled=true);
 try{await rpc('cct_stock_menu_save_v1',{p_product_id:p.id,p_expected_updated_at:p.updated_at,p_visible:vis?value:null,p_preorder:vis?null:value});await load();$('status').textContent='Đã lưu '+p.name+': '+(vis?(value?'Hiện':'Ẩn')+' trên menu':value?'Đặt trước':'Có sẵn')+'.';}catch(err){$('status').textContent='Chưa lưu thay đổi: '+err.message;await load().catch(()=>{});}finally{busy=false;buttons.forEach(x=>x.disabled=false);}}
-$('detail').onclick=e=>{const lotButton=e.target.closest('[data-lot-edit]');if(lotButton){editLot(lotButton.dataset.lotEdit);return;}const b=e.target.closest('[data-action]');if(!b)return;const action=b.dataset.action;if(action==='visibility'||action==='preorder'){saveMenu(action,b.dataset.value==='true');return;}if(action==='count'||action==='add')showForm(action);else openFrame(action);};
+$('detail').onclick=e=>{const lotButton=e.target.closest('[data-lot-edit]');if(lotButton){editLot(lotButton.dataset.lotEdit);return;}const b=e.target.closest('[data-action]');if(!b)return;const action=b.dataset.action;if(action==='visibility'||action==='preorder'){saveMenu(action,b.dataset.value==='true');return;}if(action==='count'||action==='add')showForm(action);else if(action==='history')showInlineHistory();else openFrame(action);};
 ['search','type','statusFilter'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',render));
 $('refresh').onclick=async()=>{try{await load();}catch(e){$('status').textContent=e.message;}};
 $('loginForm').onsubmit=async e=>{e.preventDefault();pass=$('password').value.trim();$('loginError').textContent='';try{await load();sessionStorage.setItem('cct_print_code',pass);$('login').hidden=true;$('app').hidden=false;}catch(err){$('loginError').textContent=/authorized/i.test(err.message)?'Mã quản trị không đúng.':err.message;}};
