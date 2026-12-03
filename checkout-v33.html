@@ -725,26 +725,6 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  function storefrontInStock(p) {
-    return p.stock_qty !== null && p.stock_qty !== undefined && Number(p.stock_qty) > 0;
-  }
-
-  function storefrontDescription(p, value) {
-    const source = String(value || "");
-    if (!storefrontInStock(p)) return source;
-    const wait = /^(?:hàng\s+)?(?:đặt\s+trước|pre[-\s]?order)(?=$|[\s.,:;•–—-])/iu;
-    const duration = /7\s*(?:[-–—]|đến|tới|to)\s*14\s*(?:ngày|days?)/iu;
-    const timing = /^(?:dự kiến|nhận sau|giao sau|estimated|available in|ships in|ready in|receive in)\b/iu;
-    const inline = /(\s*[.!?]\s+|\s*[•;|]\s*)(?:(?:hàng\s+)?đặt\s+trước|pre[-\s]?order)(?=$|[\s.,:;•–—-])/iu;
-    return source.split(/\r?\n/).map(function (line) {
-      const clean = line.trim();
-      if (wait.test(clean) || (duration.test(clean) && timing.test(clean))) return "";
-      const notice = inline.exec(clean);
-      if (notice) return clean.slice(0, notice.index + (/^[.!?]/.test(notice[1].trim()) ? 1 : 0)).trim();
-      return clean;
-    }).filter(Boolean).join("\n");
-  }
-
   async function loadProducts() {
     try {
       const url =
@@ -769,23 +749,18 @@ document.addEventListener("DOMContentLoaded", function () {
       const data = await response.json();
 
       PRODUCTS = data.map(function (p) {
-        const inStock = storefrontInStock(p);
-        const rawCategories = Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []);
-        const categories = inStock ? rawCategories.filter(function (slug) { return slug !== "dattruoc"; }) : rawCategories;
-        const category = inStock && p.category === "dattruoc" ? (categories[0] || "khac") : p.category;
-        const isPreorder = p.category === "dattruoc" || rawCategories.includes("dattruoc");
         return {
           id: p.id,
           name: p.name,
           price: Number(p.price),
-          category: category,
-          categories: categories,
+          category: p.category,
+          categories: Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []),
           emoji: p.emoji || "🍋",
-          description: storefrontDescription(p, p.description),
+          description: p.description || "",
           image_url: p.image_url || "",
           sort_order: Number(p.sort_order || 0),
           is_featured: !!p.is_featured,
-          stock_qty: p.stock_qty == null || (!inStock && isPreorder) ? null : Number(p.stock_qty),
+          stock_qty: (p.category === 'dattruoc' || (p.categories || []).includes('dattruoc')) ? null : (p.stock_qty === null ? null : Number(p.stock_qty)),
           option_groups: Array.isArray(p.option_groups) ? p.option_groups : []
         };
       });
@@ -1624,7 +1599,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
   window.CCT_API = {
     getProducts: function () { return PRODUCTS; },
-    storefrontDescription: storefrontDescription,
     getCategories: function () { return CATEGORIES; },
     getCart: function () { return cart; },
     renderFilters: renderFilters,
@@ -1730,7 +1704,7 @@ document.addEventListener("DOMContentLoaded", function () {
     api.getProducts().forEach(function(p){
       var tr=productTranslations.get(Number(p.id)); if(!tr) return;
       p.name=currentLang==="en"?(tr.name_en||tr.name):tr.name;
-      p.description=api.storefrontDescription(p,currentLang==="en"?(tr.description_en||tr.description||""):(tr.description||""));
+      p.description=currentLang==="en"?(tr.description_en||tr.description||""):(tr.description||"");
       var vi=Array.isArray(tr.option_groups)?tr.option_groups:[];
       var en=Array.isArray(tr.option_groups_en)&&tr.option_groups_en.length?tr.option_groups_en:vi;
       p.option_groups=currentLang==="en"?en:vi;
