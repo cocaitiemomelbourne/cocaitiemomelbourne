@@ -97,7 +97,8 @@ function render(){
 }
 function secondaryLabels(p){return [...new Set(p.categories||[])].filter(c=>c!==p.category&&c!=='dattruoc').map(label);}
 function syncSecondary(){const main=$('mainCategory').value;document.querySelectorAll('#extraCategories input').forEach(input=>{const same=input.value===main;input.disabled=same;input.closest('label').hidden=same;});const names=[...document.querySelectorAll('#extraCategories input:checked:not(:disabled)')].map(input=>label(input.value));$('secondarySummary').textContent=names.length?'Đã chọn: '+names.join(' · '):'Chưa chọn nhóm phụ.';}
-let optionGroups=[],optionDirty=false;
+let optionGroups=[],optionDirty=false,jellyCatalog=[];
+const ingredientGroup=index=>Number(editing?.id)===40&&index<3;
 const linkedOptions=()=>[1,40,140,142].includes(Number(editing?.id));
 const lockedGroup=index=>[140,142].includes(Number(editing?.id))||(Number(editing?.id)===40&&index>=3);
 function loadOptions(product){
@@ -116,6 +117,7 @@ function optionTranslation(value){
   'sứa cánh tiên':'Angel Wing Jellyfish','sứa hồ ly':'Fox Jellyfish',
   'sứa chùm bông tuyết':'Snowflake Jellyfish','sứa chân mèo':'Cat Paw Jellyfish',
   'sứa sợi':'Shredded Jellyfish','sứa trân châu':'Pearl Jellyfish',
+  'sứa kim cương':'Diamond Jellyfish','sứa bông tuyết':'Snow Jellyfish',
   'không thêm':'No extra','sốt thái đỏ':'Red Thai Sauce','sốt mắm nhĩ':'Premium Fish Sauce',
   'chân gà rút xương':'Boneless Chicken Feet','trứng non':'Immature Eggs'};
  const key=value.trim().toLocaleLowerCase('vi').replace(/\s+/g,' ');
@@ -128,7 +130,8 @@ function renderLinkedOptions(){
  return optionGroups.map((group,index)=>{
   const rows=group.displayLabels.map(([vi,en],row)=>{
    const hidden=group.hiddenChoices.has(row);
-   const toggle=!lockedGroup(index)&&row>0;
+   const active=group.choices.length-group.hiddenChoices.size;
+   const toggle=!lockedGroup(index)&&(row>0||ingredientGroup(index)&&index===0)&&(hidden||active>1);
    return '<li data-option-row="'+row+'"'+(hidden?' class="pending-option"':'')+'><span>'+esc(vi)+
     (en!==vi?'<small>'+esc(en)+'</small>':'')+'</span><span class="option-edit-actions">'+
     '<button type="button" class="btn option-toggle" data-option-action="renameChoice" aria-label="'+esc('Sửa tên '+vi)+'">Sửa</button>'+
@@ -136,7 +139,8 @@ function renderLinkedOptions(){
         esc((hidden?'Hoàn tác ẩn ':'Ẩn ')+vi)+'">'+(hidden?'Hoàn tác':'Ẩn')+'</button>':'')+'</span></li>';
   }).join('');
   return '<details class="options-list" data-option-group="'+index+'" '+(index===0?'open':'')+
-   '><summary>'+esc(group.name)+'</summary><ul>'+rows+'</ul></details>';
+   '><summary>'+esc(group.name)+'</summary><ul>'+rows+'</ul>'+
+   (ingredientGroup(index)?'<div class="option-edit-actions" style="padding:0 14px 12px"><button type="button" class="btn" data-option-action="addIngredient">+ Thêm từ nguyên liệu</button></div>':'')+'</details>';
  }).join('');
 }
 function renderOptions(){
@@ -183,6 +187,39 @@ $('menuOptions').onclick=event=>{
  const button=event.target.closest('[data-option-action]');
  if(!button||busy)return;
  const index=Number(button.closest('[data-option-group]').dataset.optionGroup),group=optionGroups[index];
+ if(button.dataset.optionAction==='addIngredient'){
+  const section=button.closest('details');
+  if(section.querySelector('[data-ingredient-picker]'))return;
+  button.disabled=true;
+  (async()=>{
+   try{
+    if(!jellyCatalog.length)jellyCatalog=await rpc('cct_menu_jellyfish_catalog_v1');
+    if(!button.isConnected)return;
+    const available=jellyCatalog.filter(item=>!group.choices.some(pair=>pair[0]===item.name));
+    const picker=document.createElement('div');
+    picker.className='option-edit-actions';
+    picker.dataset.ingredientPicker='';
+    if(!available.length){picker.textContent='Nhóm này đã có đủ nguyên liệu sứa trong kho.';button.after(picker);return;}
+    picker.innerHTML='<label class="field">Nguyên liệu<select>'+available.map(item=>'<option value="'+esc(item.sku)+'">'+esc(item.name+' · '+item.sku)+'</option>').join('')+'</select></label>'+
+     '<button type="button" class="btn">Thêm</button><button type="button" class="btn">Hủy</button>';
+    const select=picker.querySelector('select'),[add,cancel]=picker.querySelectorAll('button');
+    picker.oninput=event=>event.stopPropagation();
+    picker.onchange=event=>event.stopPropagation();
+    add.onclick=()=>{
+     const ingredient=available.find(item=>item.sku===select.value);
+     if(!ingredient||busy)return;
+     group.choices.push([ingredient.name,ingredient.name]);
+     group.displayLabels.push([ingredient.name,optionTranslation(ingredient.name)||ingredient.name]);
+     markOptionsChanged();renderOptions();
+     $('menuOptions').querySelector('[data-option-group="'+index+'"]').open=true;
+    };
+    cancel.onclick=()=>{picker.remove();button.focus();};
+    button.after(picker);select.focus();
+   }catch(error){$('editError').textContent='Không tải được danh sách nguyên liệu. '+err(error);}
+   finally{button.disabled=false;}
+  })();
+  return;
+ }
  if(button.dataset.optionAction==='renameChoice'){
   const line=button.closest('li'),row=Number(line.dataset.optionRow);
   if(line.querySelector('[data-label-editor]'))return;
@@ -221,8 +258,9 @@ $('menuOptions').onclick=event=>{
  }
  if(button.dataset.optionAction==='toggleChoice'){
   const row=Number(button.closest('[data-option-row]').dataset.optionRow);
-  if(lockedGroup(index)||row===0)return;
+  if(lockedGroup(index)||(row===0&&!(ingredientGroup(index)&&index===0)))return;
   const hidden=!group.hiddenChoices.has(row);
+  if(hidden&&group.choices.length-group.hiddenChoices.size<=1)return;
   if(hidden)group.hiddenChoices.add(row);else group.hiddenChoices.delete(row);
   button.closest('li').classList.toggle('pending-option',hidden);
   button.textContent=hidden?'Hoàn tác':'Ẩn';

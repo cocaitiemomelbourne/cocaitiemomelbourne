@@ -48,12 +48,16 @@ begin
    if p_product_id in (1,40,140,142) and
       (g->'name' is distinct from old_vi->i->'name' or translation->'name' is distinct from old_en->i->'name'
        or g->'required' is distinct from old_vi->i->'required'
-       or g->'choices'->0 is distinct from old_vi->i->'choices'->0
+       or ((p_product_id<>40 or i<>0) and g->'choices'->0 is distinct from old_vi->i->'choices'->0)
        or exists(select 1 from jsonb_array_elements(g->'choices') with ordinality v(choice,n)
                join jsonb_array_elements(translation->'choices') with ordinality e(choice,n) using(n)
                where not exists(select 1 from jsonb_array_elements(old_vi->i->'choices') with ordinality ov(choice,n)
                join jsonb_array_elements(old_en->i->'choices') with ordinality oe(choice,n) using(n)
-               where v.choice=ov.choice and e.choice=oe.choice))) then
+               where v.choice=ov.choice and e.choice=oe.choice)
+               and not (p_product_id=40 and i<3 and v.choice=e.choice and exists(
+                 select 1 from public.cct_ingredient_catalog c
+                 where c.sku like 'NL-SUA-%' and c.unit='g' and c.name=v.choice#>>'{}'
+               )))) then
       raise exception 'linked_option_choices';
    end if;
  end loop;
@@ -65,3 +69,15 @@ begin
 end $$;
 revoke all on function public.cct_menu_save_options_v2(text,bigint,timestamptz,uuid,jsonb) from public;
 grant execute on function public.cct_menu_save_options_v2(text,bigint,timestamptz,uuid,jsonb) to anon,authenticated;
+
+create or replace function public.cct_menu_jellyfish_catalog_v1(p_passcode text)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $$
+begin
+ if public.cct_menu_authorize_v1(p_passcode) is not true then
+   raise exception 'not_authorized';
+ end if;
+ return (select coalesce(jsonb_agg(jsonb_build_object('sku',sku,'name',name) order by name,sku),'[]')
+         from public.cct_ingredient_catalog where sku like 'NL-SUA-%' and unit='g');
+end $$;
+revoke all on function public.cct_menu_jellyfish_catalog_v1(text) from public;
+grant execute on function public.cct_menu_jellyfish_catalog_v1(text) to anon,authenticated;
