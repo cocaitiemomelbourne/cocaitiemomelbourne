@@ -36,25 +36,25 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <div class="status" id="status" role="status"></div><footer class="footer">Kiểm kho bán lẻ và lô nguyên liệu được theo dõi riêng. Tồn nguyên liệu dựa trên số dư lô FIFO; không tự sửa giá vốn các đơn đã hoàn thành. Hàng hỏng được hạch toán riêng.</footer>
 </div></main>
 <div id="formOverlay" class="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-head"><h2 id="modalTitle">Thao tác</h2><button class="smallbtn" id="closeForm" type="button">Đóng</button></div><form id="modalForm"><div class="form-grid" id="formFields"></div><p class="error" id="formError"></p><div class="modal-actions"><button type="button" class="btn alt" id="cancelForm">Hủy</button><button type="submit" class="btn" id="saveForm">Xác nhận lưu</button></div></form></section></div>
-<div id="frameOverlay" class="overlay" hidden><section class="modal frame-modal" role="dialog" aria-modal="true" aria-labelledby="frameTitle"><div class="modal-head"><div><h2 id="frameTitle">Chi tiết</h2><span class="muted" id="frameHint"></span></div><button class="smallbtn" id="closeFrame">Đóng</button></div><iframe id="detailFrame" title="Chức năng quản lý chi tiết"></iframe></section></div>
 <script>
-(()=>{'use strict';const $=id=>document.getElementById(id),U='https://eswrqkhsvlqndjbrgsqo.supabase.co/rest/v1/rpc/',K='sb_publishable_-6iIwPaZQRMkkWAROdfvxg_dmVB81E2';let pass='',products=[],ingredients=[],batches=[],lots=[],selected='',formKind='',editingLot=null,physicalCounts=[],busy=false;
+(()=>{'use strict';const $=id=>document.getElementById(id),U='https://eswrqkhsvlqndjbrgsqo.supabase.co/rest/v1/rpc/',K='sb_publishable_-6iIwPaZQRMkkWAROdfvxg_dmVB81E2';let pass='',products=[],ingredients=[],batches=[],lots=[],selected='',formKind='',editingLot=null,physicalCounts=[],busy=false,wasteRequest=null,wasteFormVersion=0;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase();const money=n=>Number(n||0).toLocaleString('en-AU',{style:'currency',currency:'AUD'});const fmt=n=>Number(n||0).toLocaleString('vi-VN',{maximumFractionDigits:2});const qty=n=>Number(n||0).toLocaleString('vi-VN',{maximumFractionDigits:3});
-async function rpc(fn,p={}){const r=await fetch(U+fn,{method:'POST',headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},body:JSON.stringify({p_passcode:pass,...p})});const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.message||d?.error||'Không tải được dữ liệu');return d;}
+async function rpc(fn,p={}){const r=await fetch(U+fn,{method:'POST',signal:AbortSignal.timeout(30000),headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},body:JSON.stringify({p_passcode:pass,...p})});const d=await r.json().catch(()=>null);if(!r.ok){const error=Error(d?.message||d?.error||'Không tải được dữ liệu');error.definitive=r.status>=400&&r.status<500;throw error;}return d;}
 function allItems(){return [...products.map(p=>({...p,key:'p:'+p.id,kind:'retail',displayStock:p.stock_qty,unit:'phần',lotCount:batches.filter(x=>Number(x.product_id)===Number(p.id)).length})),...ingredients.filter(i=>i.unit!=='bag'&&!String(i.sku||'').startsWith('SOT-')).map(i=>{const a=lots.filter(l=>Number(l.ingredient_id)===Number(i.id));return {...i,key:'i:'+i.id,kind:'ingredient',displayStock:a.reduce((sum,l)=>sum+Number(l.remaining||0),0),unit:i.unit,lotCount:a.length};})];}
 function updateMetrics(){const a=products.filter(p=>p.stock_qty!=null);$('mProducts').textContent=fmt(products.length);$('mAvailable').textContent=fmt(a.filter(p=>Number(p.stock_qty)>0).length);$('mLow').textContent=fmt(a.filter(p=>Number(p.stock_qty)<=3).length);$('mIngredients').textContent=fmt(ingredients.filter(i=>i.unit!=='bag'&&!String(i.sku||'').startsWith('SOT-')).length);}
 function filtered(){let a=allItems(),q=norm($('search').value.trim()),t=$('type').value,f=$('statusFilter').value;a=a.filter(i=>(t==='all'||i.kind===t)&&(!q||norm([i.name,i.sku,i.kind==='ingredient'?'nguyen lieu':'hang ban',...(i.kind==='ingredient'?lots.filter(l=>Number(l.ingredient_id)===Number(i.id)).map(l=>'#'+l.id):batches.filter(l=>Number(l.product_id)===Number(i.id)).map(l=>'#'+l.id))].join(' ')).includes(q)));if(f==='positive')a=a.filter(i=>i.displayStock==null||Number(i.displayStock)>0);if(f==='low')a=a.filter(i=>i.displayStock!=null&&Number(i.displayStock)<=3);if(f==='no-lot')a=a.filter(i=>!i.lotCount);return a.sort((a,b)=>a.name.localeCompare(b.name,'vi'));}
 function render(){updateMetrics();let a=filtered();$('resultCount').textContent=a.length+' mặt hàng';if(!a.some(x=>x.key===selected))selected=a[0]?.key||'';$('list').innerHTML=a.length?a.slice(0,100).map(i=>{let v=i.displayStock,cls=v==null?'':Number(v)<=0?'zero':Number(v)<=3?'low':'';return '<button type="button" class="item '+(i.key===selected?'active':'')+'" data-key="'+esc(i.key)+'"><span><strong>'+esc(i.name)+'</strong><small>'+esc(i.sku||'—')+' · '+(i.kind==='retail'?'Hàng bán':'Nguyên liệu')+'</small></span><span class="pill '+cls+'">'+(v==null?'Không giới hạn':qty(v)+' '+esc(i.unit))+'</span></button>';}).join('')+(a.length>100?'<p class="empty">Hiện 100 kết quả đầu. Nhập từ khóa để lọc thêm.</p>':''):'<p class="empty">Không tìm thấy mặt hàng.</p>';renderDetail();}
-function renderDetail(){const i=allItems().find(x=>x.key===selected);if(!i){$('detail').innerHTML='<div class="empty">Chọn một mặt hàng để xem tồn, lô và giá vốn.</div>';return;}const retail=i.kind==='retail',a=retail?batches.filter(b=>Number(b.product_id)===Number(i.id)):lots.filter(l=>Number(l.ingredient_id)===Number(i.id));a.sort((a,b)=>String(b.received_on).localeCompare(String(a.received_on))||Number(b.id)-Number(a.id));const capital=a.reduce((n,l)=>n+(retail?Number(l.quantity)*Number(l.unit_cost):Number(l.total_cost)),0);const buttons=retail?'<button class="btn" data-action="count">Sửa tồn kiểm kho</button><button class="btn alt" data-action="add">+ Nhập lô</button>':'<button class="btn" data-action="count">Kiểm kê thực tế</button><button class="btn alt" data-action="add">+ Nhập lô</button>';const pc=physicalCounts.find(c=>Number(c.ingredient_id)===Number(i.id));const actualInfo=retail?'':'<div class="inventory-reconcile"><span>FIFO: <b>'+qty(i.displayStock)+' '+esc(i.unit)+'</b></span><span>Thực đếm: <b>'+(pc?qty(pc.counted_quantity)+' '+esc(i.unit):'Chưa kiểm')+'</b></span><span>Chênh lệch lúc kiểm: <b>'+(pc?qty(Number(pc.counted_quantity)-Number(pc.fifo_quantity_at_count))+' '+esc(i.unit):'—')+'</b></span></div><p class="muted">Số kiểm thực tế được ghi riêng; không tự thay đổi FIFO hoặc giá vốn đơn đã bán.</p>';const preorder=Array.isArray(i.categories)&&i.categories.includes('dattruoc')||i.category==='dattruoc';const menuControls=retail?'<div class="menu-settings"><div><div class="menu-label">Hiển thị trên menu</div><div class="menu-caption">Chỉ đổi hiển thị, không thay đổi tồn kho hoặc giá vốn</div></div><div class="menu-choices"><button type="button" data-action="visibility" data-value="true" aria-pressed="'+Boolean(i.is_active)+'">Hiện</button><button type="button" data-action="visibility" data-value="false" aria-pressed="'+!i.is_active+'">Ẩn</button></div></div><div class="menu-settings"><div><div class="menu-label">Trạng thái bán</div><div class="menu-caption">Hết tồn: giữ Đặt trước; không tự báo Có sẵn khi tồn bằng 0</div></div><div class="menu-choices"><button type="button" data-action="preorder" data-value="false" aria-pressed="'+!preorder+'" '+(Number(i.stock_qty)===0?'disabled title="Cần có tồn kho trước khi chuyển Có sẵn"':'')+'>Có sẵn</button><button type="button" data-action="preorder" data-value="true" aria-pressed="'+preorder+'">Đặt trước</button></div></div>':'';const lotsHtml=a.map(l=>{const cost=retail?Number(l.unit_cost):Number(l.total_cost)/Number(l.quantity);return '<div class="lot"><div><strong>Lô #'+l.id+'</strong><div class="muted">'+esc(l.received_on)+' · Nhập '+qty(l.quantity)+' '+esc(retail?'phần':i.unit)+(retail?'':' · Còn '+qty(l.remaining)+' '+esc(i.unit))+'</div></div><div class="amount"><strong>'+money(cost)+'/'+(retail?'phần':i.unit)+'</strong><span>Vốn '+money(retail?cost*Number(l.quantity):l.total_cost)+'</span><button type="button" class="lot-edit" data-lot-edit="'+l.id+'" aria-label="Sửa lô #'+l.id+'">Sửa lô</button></div></div>';}).join('');
-$('detail').innerHTML='<div class="detail-head"><div><span class="sku">'+esc(i.sku||'CHƯA CÓ SKU')+' · '+(retail?'HÀNG BÁN':'NGUYÊN LIỆU')+'</span><div class="detail-title">'+esc(i.name)+'</div><div class="muted">'+(retail?'Số tồn lấy từ Kiểm kho; lô nhập dùng để tính giá vốn.':'Số dư gram/ml từ các lô nguyên liệu FIFO.')+'</div></div><span class="pill">'+(i.displayStock==null?'Không giới hạn':qty(i.displayStock)+' '+esc(i.unit))+'</span></div><div class="stats"><div class="stat"><span>Tồn hiện tại</span><strong>'+(i.displayStock==null?'—':qty(i.displayStock))+'</strong></div><div class="stat"><span>Lô đã nhập</span><strong>'+a.length+'</strong></div><div class="stat"><span>Vốn nhập lũy kế</span><strong>'+money(capital)+'</strong></div></div>'+actualInfo+menuControls+'<div class="actions">'+buttons+'<button class="btn alt" data-action="waste">Ghi hao hụt</button><button class="btn alt" data-action="history">Lịch sử kho / FIFO</button></div><div class="split-head"><h3>Tất cả lô đã nhập</h3><span class="muted">'+a.length+' lô</span></div>'+(lotsHtml||'<p class="empty">Chưa có lô nhập cho mặt hàng này.</p>')+'<div id="inlineHistory" hidden></div><div class="tip">Kiểm kho chỉ cập nhật tồn bán. Nhập lô bán lẻ tự cộng tồn theo số nhập. Hao hụt ghi riêng để phân biệt giá vốn bán hàng và vốn thất thoát.</div>';}
+function renderDetail(){const i=allItems().find(x=>x.key===selected);if(!i){$('detail').innerHTML='<div class="empty">Chọn một mặt hàng để xem tồn, lô và giá vốn.</div>';return;}const retail=i.kind==='retail',a=retail?batches.filter(b=>Number(b.product_id)===Number(i.id)):lots.filter(l=>Number(l.ingredient_id)===Number(i.id));a.sort((a,b)=>String(b.received_on).localeCompare(String(a.received_on))||Number(b.id)-Number(a.id));const capital=a.reduce((n,l)=>n+(retail?Number(l.quantity)*Number(l.unit_cost):Number(l.total_cost)),0);const buttons=retail?'<button class="btn" data-action="count">Sửa tồn kiểm kho</button><button class="btn alt" data-action="add">+ Nhập lô</button>':'<button class="btn" data-action="count">Kiểm kê thực tế</button><button class="btn alt" data-action="add">+ Nhập lô</button>';const pc=physicalCounts.find(c=>Number(c.ingredient_id)===Number(i.id));const actualInfo=retail?'':'<div class="inventory-reconcile"><span>FIFO: <b>'+qty(i.displayStock)+' '+esc(i.unit)+'</b></span><span>Thực đếm: <b>'+(pc?qty(pc.counted_quantity)+' '+esc(i.unit):'Chưa kiểm')+'</b></span><span>Chênh lệch lúc kiểm: <b>'+(pc?qty(Number(pc.counted_quantity)-Number(pc.fifo_quantity_at_count))+' '+esc(i.unit):'—')+'</b></span></div><p class="muted">Số kiểm thực tế được ghi riêng; không tự thay đổi FIFO hoặc giá vốn đơn đã bán.</p>';const preorder=Array.isArray(i.categories)&&i.categories.includes('dattruoc')||i.category==='dattruoc';const menuState=!i.is_active?'Đang ẩn':preorder?'Đặt trước':i.stock_qty===0?'Hết hàng · không hiện':i.stock_qty==null?'Hiện · không theo dõi số lượng':'Có sẵn';
+const menuControls=retail?'<div class="menu-settings"><div><div class="menu-label">Hiển thị trên menu</div><div class="menu-caption">Khách thấy: <strong>'+esc(menuState)+'</strong></div></div><div class="menu-choices"><button type="button" data-action="visibility" data-value="true" aria-pressed="'+Boolean(i.is_active)+'">Hiện</button><button type="button" data-action="visibility" data-value="false" aria-pressed="'+!i.is_active+'">Ẩn</button></div></div><div class="menu-settings"><div><div class="menu-label">Trạng thái bán</div><div class="menu-caption">Hết tồn: giữ Đặt trước; không tự báo Có sẵn khi tồn bằng 0</div></div><div class="menu-choices"><button type="button" data-action="preorder" data-value="false" aria-pressed="'+!preorder+'" '+(Number(i.stock_qty)===0?'disabled title="Cần có tồn kho trước khi chuyển Có sẵn"':'')+'>Có sẵn</button><button type="button" data-action="preorder" data-value="true" aria-pressed="'+preorder+'">Đặt trước</button></div></div>':'';const lotsHtml=a.map(l=>{const cost=retail?Number(l.unit_cost):Number(l.total_cost)/Number(l.quantity);return '<div class="lot"><div><strong>Lô #'+l.id+'</strong><div class="muted">'+esc(l.received_on)+' · Nhập '+qty(l.quantity)+' '+esc(retail?'phần':i.unit)+(retail?'':' · Còn '+qty(l.remaining)+' '+esc(i.unit))+'</div></div><div class="amount"><strong>'+money(cost)+'/'+(retail?'phần':i.unit)+'</strong><span>Vốn '+money(retail?cost*Number(l.quantity):l.total_cost)+'</span><button type="button" class="lot-edit" data-lot-edit="'+l.id+'" aria-label="Sửa lô #'+l.id+'">Sửa lô</button></div></div>';}).join('');
+$('detail').innerHTML='<div class="detail-head"><div><span class="sku">'+esc(i.sku||'CHƯA CÓ SKU')+' · '+(retail?'HÀNG BÁN':'NGUYÊN LIỆU')+'</span><div class="detail-title">'+esc(i.name)+'</div><div class="muted">'+(retail?'Số tồn lấy từ Kiểm kho; lô nhập dùng để tính giá vốn.':'Số dư gram/ml từ các lô nguyên liệu FIFO.')+'</div></div><span class="pill">'+(i.displayStock==null?'Không giới hạn':qty(i.displayStock)+' '+esc(i.unit))+'</span></div><div class="stats"><div class="stat"><span>'+(retail?"Tồn lưu cho menu":"Tồn FIFO")+'</span><strong>'+(i.displayStock==null?'—':qty(i.displayStock))+'</strong></div><div class="stat"><span>Lô đã nhập</span><strong>'+a.length+'</strong></div><div class="stat"><span>Vốn nhập lũy kế</span><strong>'+money(capital)+'</strong></div></div>'+actualInfo+menuControls+'<div class="actions">'+buttons+'<button class="btn alt" data-action="waste">Ghi hao hụt</button><button class="btn alt" data-action="history">Lịch sử kho / FIFO</button></div><div class="split-head"><h3>Tất cả lô đã nhập</h3><span class="muted">'+a.length+' lô</span></div>'+(lotsHtml||'<p class="empty">Chưa có lô nhập cho mặt hàng này.</p>')+'<div id="inlineHistory" hidden></div><div class="tip">Kiểm kho chỉ cập nhật tồn bán. Nhập lô bán lẻ tự cộng tồn theo số nhập. Hao hụt ghi riêng để phân biệt giá vốn bán hàng và vốn thất thoát.</div>';}
 async function load(){const [p,b,c,l,counts]=await Promise.all([rpc('cct_stock_list_v2'),rpc('cct_cost_batches_admin_v1',{p_action:'list'}),rpc('cct_standard_recipe_admin_v1',{p_action:'list'}),rpc('cct_ingredient_fifo_admin_v1',{p_action:'list'}),rpc('cct_ingredient_physical_count_v1',{p_action:'list'})]);if(!Array.isArray(p)||!Array.isArray(b)||!Array.isArray(c.ingredients)||!Array.isArray(l.lots))throw Error('Thiếu dữ liệu để tải kho');products=p;batches=b;ingredients=c.ingredients;lots=l.lots;physicalCounts=Array.isArray(counts)?counts:[];render();$('status').textContent='Đã đồng bộ số liệu · '+new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});}
 function field(label,id,type,attrs=''){return '<label class="field">'+esc(label)+'<input id="'+id+'" type="'+type+'" '+attrs+' required></label>';}
-function showForm(kind){const i=allItems().find(x=>x.key===selected);if(!i)return;editingLot=null;formKind=kind;$('formError').textContent='';$('modalTitle').textContent=(kind==='count'?'Kiểm kho: ':'Nhập lô: ')+i.name;const today=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Melbourne'});if(kind==='count'&&i.kind==='retail'){$('formFields').innerHTML='<div class="wide muted">Tồn hệ thống: <strong>'+esc(i.displayStock??'Không giới hạn')+'</strong>. Chỉ chỉnh sau khi kiểm đếm thực tế; thao tác này không sửa lịch sử FIFO.</div>'+field('Số lượng thực tế','fQty','number','step="1" min="0" value="'+(i.displayStock??0)+'"')+'<div class="field"><span>Lý do</span><select id="fReason"><option value="recount">Kiểm kê thực tế</option><option value="offline_sale">Bán ngoài hệ thống</option><option value="gift">Tặng khách</option><option value="other">Khác (ghi chú)</option></select></div><label class="field wide">Ghi chú (nếu cần)<textarea id="fNote" placeholder="Lý do, tình trạng kiểm kê..."></textarea></label>';}else if(kind==='count'){$('modalTitle').textContent='Kiểm kê nguyên liệu · '+i.name;$('formFields').innerHTML='<p class="wide tip">Sổ FIFO đang còn '+qty(i.displayStock)+' '+esc(i.unit)+'. Chị nhập số thực đếm để lưu đối soát; không tự sửa lô hay vốn.</p>'+field('Số lượng thực đếm ('+i.unit+')','fQty','number','min="0" step="0.001" value="'+Number(i.displayStock)+'"')+'<label class="field wide">Ghi chú kiểm kê<textarea id="fNote" maxlength="1000" placeholder="Lý do chênh lệch (nếu rõ)..."></textarea></label>';}else{$('formFields').innerHTML=field('Ngày nhận hàng','fDate','date','value="'+today+'"')+field('Số lượng nhập ('+i.unit+')','fQty','number','min="'+(i.kind==='retail'?'1':'0.001')+'" step="'+(i.kind==='retail'?'1':'0.001')+'"')+field('Tổng vốn lô (AUD)','fCost','number','min="0" step="0.01"')+'<label class="field wide">Ghi chú lô<textarea id="fNote" placeholder="Nhà cung cấp, đợt nhập..."></textarea></label><div class="wide tip">Lưu một lô mới: số lượng và vốn nhập được ghi cùng lúc. Không ghi đè những lô trước.</div>';} $('formOverlay').hidden=false;$('fQty').focus();}
+function showForm(kind){const i=allItems().find(x=>x.key===selected);if(!i)return;editingLot=null;formKind=kind;$('saveForm').disabled=false;$('formError').textContent='';$('modalTitle').textContent=(kind==='count'?'Kiểm kho: ':'Nhập lô: ')+i.name;const today=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Melbourne'});if(kind==='count'&&i.kind==='retail'){$('formFields').innerHTML='<div class="wide muted">Tồn hệ thống: <strong>'+esc(i.displayStock??'Không giới hạn')+'</strong>. Chỉ chỉnh sau khi kiểm đếm thực tế; thao tác này không sửa lịch sử FIFO.</div>'+field('Số lượng thực tế','fQty','number','step="1" min="0" value="'+(i.displayStock??0)+'"')+'<div class="field"><span>Lý do</span><select id="fReason"><option value="recount">Kiểm kê thực tế</option><option value="offline_sale">Bán ngoài hệ thống</option><option value="gift">Tặng khách</option><option value="other">Khác (ghi chú)</option></select></div><label class="field wide">Ghi chú (nếu cần)<textarea id="fNote" placeholder="Lý do, tình trạng kiểm kê..."></textarea></label>';}else if(kind==='count'){$('modalTitle').textContent='Kiểm kê nguyên liệu · '+i.name;$('formFields').innerHTML='<p class="wide tip">Sổ FIFO đang còn '+qty(i.displayStock)+' '+esc(i.unit)+'. Chị nhập số thực đếm để lưu đối soát; không tự sửa lô hay vốn.</p>'+field('Số lượng thực đếm ('+i.unit+')','fQty','number','min="0" step="0.001" value="'+Number(i.displayStock)+'"')+'<label class="field wide">Ghi chú kiểm kê<textarea id="fNote" maxlength="1000" placeholder="Lý do chênh lệch (nếu rõ)..."></textarea></label>';}else{$('formFields').innerHTML=field('Ngày nhận hàng','fDate','date','value="'+today+'"')+field('Số lượng nhập ('+i.unit+')','fQty','number','min="'+(i.kind==='retail'?'1':'0.001')+'" step="'+(i.kind==='retail'?'1':'0.001')+'"')+field('Tổng vốn lô (AUD)','fCost','number','min="0" step="0.01"')+'<label class="field wide">Ghi chú lô<textarea id="fNote" placeholder="Nhà cung cấp, đợt nhập..."></textarea></label><div class="wide tip">Lưu một lô mới: số lượng và vốn nhập được ghi cùng lúc. Không ghi đè những lô trước.</div>';} $('formOverlay').hidden=false;$('fQty').focus();}
 function editLot(lotId){
  const i=allItems().find(x=>x.key===selected);if(!i)return;
  const lot=(i.kind==='retail'?batches:lots).find(l=>Number(l.id)===Number(lotId)&&(i.kind==='retail'?Number(l.product_id)===Number(i.id):Number(l.ingredient_id)===Number(i.id)));
  if(!lot)return;
- editingLot={...lot,itemKey:selected};formKind='edit';$('formError').textContent='';$('modalTitle').textContent='Sửa lô #'+lot.id+' · '+i.name;
+ editingLot={...lot,itemKey:selected};formKind='edit';$('saveForm').disabled=false;$('formError').textContent='';$('modalTitle').textContent='Sửa lô #'+lot.id+' · '+i.name;
  const total=i.kind==='retail'?Number(lot.quantity)*Number(lot.unit_cost):Number(lot.total_cost);
  $('formFields').innerHTML=field('Ngày nhận hàng','fDate','date','value="'+esc(lot.received_on)+'"')+
  field('Số lượng nhập ('+i.unit+')','fQty','number','min="'+(i.kind==='retail'?'1':'0.001')+'" step="'+(i.kind==='retail'?'1':'0.001')+'" value="'+Number(lot.quantity)+'"')+
@@ -63,8 +63,96 @@ function editLot(lotId){
  '<div class="wide tip">Sửa trực tiếp đúng lô #'+lot.id+'. Không tạo lô mới. Nếu lô đã phân bổ, hệ thống kiểm tra FIFO và ngăn thay đổi không hợp lệ.</div>';
  $('formOverlay').hidden=false;$('fQty').focus();
 }
-function closeForm(){$('formOverlay').hidden=true;editingLot=null;}
-async function submitForm(e){e.preventDefault();if(busy)return;const i=allItems().find(x=>x.key===selected),n=Number($('fQty').value),note=$('fNote')?.value.trim()||'';if(!i||!Number.isFinite(n)||n<0)return;busy=true;$('saveForm').disabled=true;$('formError').textContent='';try{if(formKind==='count'&&i.kind==='retail'){if(!Number.isInteger(n))throw Error('Số kiểm kho phải là số nguyên');const old=i.displayStock==null?null:Number(i.displayStock);if(old!==n){const reason=$('fReason').value;if(reason==='other'&&!note)throw Error('Cần ghi lý do điều chỉnh');if(!confirm('Xác nhận tồn '+i.name+': '+(old??'chưa theo dõi')+' → '+n+' phần?'))return;await rpc('cct_stock_save_batch_v2',{p_changes:[{id:i.id,expected_qty:old,new_qty:n,reason,note}]});}}
+function closeForm(){
+ if(busy)return;
+ if(wasteRequest){
+  $('formError').textContent='Vui lòng thử lại cùng phiếu để biết giao dịch đã được ghi hay chưa.';
+  return;
+ }
+ wasteFormVersion++;
+ $('formOverlay').hidden=true;
+ editingLot=null;
+}
+async function showWaste(){
+ const item=allItems().find(x=>x.key===selected);
+ if(!item||busy)return;
+ const version=++wasteFormVersion;
+ formKind='waste';
+ $('modalTitle').textContent='Ghi hao hụt · '+item.name;
+ $('formError').textContent='';
+ $('formFields').innerHTML='<p class="wide muted">Đang kiểm tra số dư lô…</p>';
+ $('formOverlay').hidden=false;
+ $('saveForm').disabled=true;
+ try{
+  const sources=await rpc('cct_waste_sources_v1');
+  if(version!==wasteFormVersion)return;
+  const lotIds=new Set(lots.filter(l=>Number(l.ingredient_id)===Number(item.id)).map(l=>Number(l.id)));
+  const eligible=sources.filter(source=>item.kind==='retail'
+    ?source.kind==='retail'&&Number(source.source_id)===Number(item.id)
+    :source.kind==='ingredient'&&lotIds.has(Number(source.source_id)));
+  if(!eligible.length){
+   $('formFields').innerHTML='<p class="wide tip">Món này chưa có lô với số dư có thể ghi hao hụt. Kiểm tra lô nhập và các lần xuất kho trước khi lưu.</p>';
+   return;
+  }
+  const unit=item.unit==='piece'?'cái':item.unit;
+  const options=eligible.map(source=>{
+   const label=source.kind==='retail'?'Tự phân bổ theo FIFO':'Lô #'+source.source_id+' · '+source.received_on;
+   return '<option value="'+Number(source.source_id)+'">'+esc(label+' · Còn '+qty(source.available)+' '+unit)+'</option>';
+  }).join('');
+  $('formFields').innerHTML='<label class="field wide">Nguồn hao hụt<select id="fSource">'+options+'</select></label>'+
+    field('Số lượng bỏ ('+unit+')','fQty','number')+
+    '<label class="field">Lý do<select id="fReason"><option value="damaged">Hàng hỏng</option><option value="expired">Hết hạn</option></select></label>'+
+    '<label class="field wide">Ghi chú<textarea id="fNote" maxlength="1000"></textarea></label>';
+  const setLimits=()=>{
+   const source=eligible.find(source=>Number(source.source_id)===Number($('fSource').value));
+   const min=source.unit==='piece'?'1':'0.001';
+   Object.assign($('fQty'),{min,step:min,max:String(source.available)});
+  };
+  $('fSource').onchange=setLimits;
+  setLimits();
+  $('saveForm').disabled=false;
+ }catch(error){
+  if(version===wasteFormVersion)$('formError').textContent=error.message;
+ }
+}
+async function saveWaste(){
+ const item=allItems().find(x=>x.key===selected);
+ if(!item||busy)return;
+ if(!wasteRequest){
+  const quantity=Number($('fQty').value);
+  if(!Number.isFinite(quantity)||quantity<=0)return;
+  if(!confirm('Ghi hao hụt '+qty(quantity)+' '+item.unit+' · '+item.name+'?'))return;
+  wasteRequest={p_request_id:crypto.randomUUID(),p_kind:item.kind,p_source_id:Number($('fSource').value),
+    p_quantity:quantity,p_reason:$('fReason').value,p_note:$('fNote').value.trim()};
+ }
+ busy=true;
+ $('saveForm').disabled=true;
+ $('formError').textContent='';
+ try{
+  await rpc('cct_waste_save_v1',wasteRequest);
+  wasteRequest=null;
+  busy=false;
+  closeForm();
+  try{
+   const channel=new BroadcastChannel('cct_costs_v1');
+   channel.postMessage({changed:true});
+   channel.close();
+  }catch{}
+  $('status').textContent=await load().then(
+   ()=>'Đã ghi phiếu hao hụt · '+item.name,
+   ()=>'Đã ghi phiếu hao hụt · '+item.name+' · Bấm Tải lại để cập nhật số dư.'
+  );
+ }catch(error){
+  if(error.definitive)wasteRequest=null;
+  $('formError').textContent=error.message+(wasteRequest?' · Bấm Thử lại để dùng cùng mã phiếu.':'');
+ }finally{
+  busy=false;
+  $('saveForm').disabled=false;
+  $('saveForm').textContent=wasteRequest?'Thử lại cùng phiếu':'Lưu';
+  $('formFields').querySelectorAll('input,select,textarea').forEach(input=>input.disabled=Boolean(wasteRequest));
+ }
+}
+async function submitForm(e){e.preventDefault();if(busy)return;if(formKind==='waste')return saveWaste();const i=allItems().find(x=>x.key===selected),n=Number($('fQty').value),note=$('fNote')?.value.trim()||'';if(!i||!Number.isFinite(n)||n<0)return;busy=true;$('saveForm').disabled=true;$('formError').textContent='';try{if(formKind==='count'&&i.kind==='retail'){if(!Number.isInteger(n))throw Error('Số kiểm kho phải là số nguyên');const old=i.displayStock==null?null:Number(i.displayStock);if(old!==n){const reason=$('fReason').value;if(reason==='other'&&!note)throw Error('Cần ghi lý do điều chỉnh');if(!confirm('Xác nhận tồn '+i.name+': '+(old??'chưa theo dõi')+' → '+n+' phần?'))return;await rpc('cct_stock_save_batch_v2',{p_changes:[{id:i.id,expected_qty:old,new_qty:n,reason,note}]});}}
 else if(formKind==='count'){if(!confirm('Lưu kiểm kê '+qty(n)+' '+i.unit+'? Số chênh lệch ghi riêng, không sửa vốn FIFO.'))return;await rpc('cct_ingredient_physical_count_v1',{p_action:'save',p_ingredient_id:i.id,p_counted_quantity:n,p_expected_fifo_quantity:Number(i.displayStock),p_note:note});}
 else if(formKind==='edit'){
  const lot=editingLot,date=$('fDate').value,cost=Number($('fCost').value);
@@ -77,7 +165,7 @@ else if(formKind==='edit'){
  else await rpc('cct_ingredient_lot_edit_v3',{p_lot_id:lot.id,p_old_date:lot.received_on,p_old_total:lot.total_cost,p_new_date:date,p_new_total:cost,p_old_quantity:lot.quantity,p_new_quantity:n,p_note:note});
 }
 else{const date=$('fDate').value,cost=Number($('fCost').value);if(!date||n<=0||!Number.isFinite(cost)||cost<0)throw Error('Ngày, số lượng hoặc vốn nhập không hợp lệ');if(i.kind==='retail'&&!Number.isInteger(n))throw Error('Số lượng hàng bán phải là số nguyên');if(!confirm('Nhập thêm '+qty(n)+' '+i.unit+' '+i.name+' với tổng vốn '+money(cost)+'?'))return;if(i.kind==='retail')await rpc('cct_cost_batches_admin_v1',{p_action:'add',p_product_id:i.id,p_received_on:date,p_quantity:n,p_unit_cost:Number((cost/n).toFixed(8)),p_note:note});else await rpc('cct_ingredient_receive_sku_v1',{p_ingredient_id:i.id,p_received_on:date,p_quantity:n,p_total_cost:cost,p_note:note});}
-closeForm();await load();$('status').textContent='Đã lưu thành công · '+i.name;try{const c=new BroadcastChannel('cct_costs_v1');c.postMessage({changed:true});c.close();}catch(e){}
+busy=false;closeForm();await load();$('status').textContent='Đã lưu thành công · '+i.name;try{const c=new BroadcastChannel('cct_costs_v1');c.postMessage({changed:true});c.close();}catch(e){}
 }catch(err){$('formError').textContent=err.message;}finally{busy=false;$('saveForm').disabled=false;}}
 async function showInlineHistory(){
  const i=allItems().find(x=>x.key===selected),panel=$('inlineHistory');if(!i||!panel)return;
@@ -85,11 +173,19 @@ async function showInlineHistory(){
  panel.hidden=false;panel.innerHTML='<p class="muted">Đang tải lịch sử của '+esc(i.name)+'…</p>';const key=selected;
  try{
   if(i.kind==='retail'){
-   const rows=await rpc('cct_stock_history_v2',{p_product_id:i.id,p_limit:50});if(key!==selected)return;
-   panel.innerHTML='<h3>Lịch sử điều chỉnh tồn · '+esc(i.name)+'</h3><p class="muted">Các lô vốn đã nằm ngay phía trên. Đây là lịch sử kiểm kho, không phải danh sách đơn bán.</p>'+
+   const rows=await rpc('cct_stock_history_v2',{p_product_id:i.id,p_limit:50});
+   if(key!==selected||!panel.isConnected)return;
+   const sources=await rpc('cct_waste_sources_v1').catch(()=>null);
+   if(key!==selected||!panel.isConnected)return;
+   const fifo=sources?.find(row=>row.kind==='retail'&&Number(row.source_id)===Number(i.id));
+   const difference=fifo&&i.stock_qty!=null&&Number(fifo.available)!==Number(i.stock_qty);
+   const comparison=fifo?'<p class="tip">Tồn lưu cho menu: '+esc(i.stock_qty??'Chưa theo dõi')+
+    ' · Số dư lô FIFO dùng cho hao hụt: '+qty(fifo.available)+' phần'+
+    (difference?' · Hai số đang lệch. Kiểm tra điều chỉnh tồn, lô và đơn trước khi sửa.':'')+'</p>':'';
+   panel.innerHTML=comparison+'<h3>Lịch sử điều chỉnh tồn · '+esc(i.name)+'</h3><p class="muted">Các lô vốn đã nằm ngay phía trên. Đây là lịch sử kiểm kho, không phải danh sách đơn bán.</p>'+
    (rows.length?rows.map(x=>'<div class="fifo-entry"><b>'+esc(String(x.changed_at||'').slice(0,10))+'</b> · '+esc(x.old_qty??'—')+' → '+esc(x.new_qty??'—')+' phần · '+esc(x.reason||x.action||'Điều chỉnh')+'</div>').join(''):'<p class="muted">Chưa có lần điều chỉnh tồn.</p>');
   }else{
-   const [rows,counts]=await Promise.all([rpc('cct_ingredient_fifo_history_v1',{p_ingredient_id:i.id,p_limit:100}),rpc('cct_ingredient_physical_count_v1',{p_action:'history',p_ingredient_id:i.id})]);if(key!==selected)return;
+   const [rows,counts]=await Promise.all([rpc('cct_ingredient_fifo_history_v1',{p_ingredient_id:i.id,p_limit:100}),rpc('cct_ingredient_physical_count_v1',{p_action:'history',p_ingredient_id:i.id})]);if(key!==selected||!panel.isConnected)return;
    panel.innerHTML='<h3>Lịch sử phân bổ FIFO · '+esc(i.name)+'</h3><p class="muted">Đã dùng bao nhiêu, cho đơn/mẻ nào, từ lô nhập nào.</p>'+
    (rows.length?rows.map(x=>'<div class="fifo-entry"><b>'+esc(x.happened||'—')+' · Lô #'+esc(x.lot_id)+'</b><div>'+esc(x.kind)+' '+esc(x.ref||'')+' · '+qty(x.used)+' '+esc(i.unit)+' · '+money(x.cost)+'</div></div>').join(''):'<p class="muted">Chưa có phân bổ FIFO được ghi nhận.</p>')+
    '<h3 style="margin-top:16px">Lịch sử kiểm kê</h3>'+
@@ -97,16 +193,22 @@ async function showInlineHistory(){
   }
  }catch(e){panel.innerHTML='<p class="error">Không tải được lịch sử: '+esc(e.message)+'</p>'}
 }
-function openFrame(action){const i=allItems().find(x=>x.key===selected);if(!i)return;let src=action==='waste'?'./waste.html':'./inventory-costs.html';$('frameTitle').textContent=action==='waste'?'Hao hụt / Hàng hỏng':'Sổ lô & FIFO';$('frameHint').textContent=i.name+' · '+(action==='waste'?'Chọn đúng lô và lượng hỏng':'Chỉnh lô đã nhập hoặc xem toàn bộ lịch sử');if(action==='full'){try{localStorage.setItem('cct_cost_item_v2',selected);}catch(e){}src+='?focus='+encodeURIComponent(selected);}else src+='?item='+encodeURIComponent(i.name);$('detailFrame').src=src;$('frameOverlay').hidden=false;}
-$('list').onclick=e=>{const b=e.target.closest('[data-key]');if(b){selected=b.dataset.key;render();}};
+$('list').onclick=e=>{
+ const button=e.target.closest('[data-key]');
+ if(!button||busy||!$('formOverlay').hidden)return;
+ selected=button.dataset.key;
+ render();
+ if(matchMedia('(max-width: 760px)').matches)$('detail').scrollIntoView({block:'start'});
+ else $('list').querySelector('.active')?.focus();
+};
 async function saveMenu(action,value){if(busy)return;const p=products.find(x=>'p:'+x.id===selected);if(!p)return;const vis=action==='visibility';if(vis&&Boolean(p.is_active)===value)return;const preorder=Array.isArray(p.categories)&&p.categories.includes('dattruoc')||p.category==='dattruoc';if(!vis&&preorder===value)return;if(!vis&&!value&&Number(p.stock_qty)===0){$('status').textContent='Cần nhập tồn trước khi chuyển Có sẵn.';return;}busy=true;const buttons=$('detail').querySelectorAll('[data-action="visibility"],[data-action="preorder"]');buttons.forEach(x=>x.disabled=true);
 try{await rpc('cct_stock_menu_save_v1',{p_product_id:p.id,p_expected_updated_at:p.updated_at,p_visible:vis?value:null,p_preorder:vis?null:value});await load();$('status').textContent='Đã lưu '+p.name+': '+(vis?(value?'Hiện':'Ẩn')+' trên menu':value?'Đặt trước':'Có sẵn')+'.';}catch(err){$('status').textContent='Chưa lưu thay đổi: '+err.message;await load().catch(()=>{});}finally{busy=false;buttons.forEach(x=>x.disabled=false);}}
-$('detail').onclick=e=>{const lotButton=e.target.closest('[data-lot-edit]');if(lotButton){editLot(lotButton.dataset.lotEdit);return;}const b=e.target.closest('[data-action]');if(!b)return;const action=b.dataset.action;if(action==='visibility'||action==='preorder'){saveMenu(action,b.dataset.value==='true');return;}if(action==='count'||action==='add')showForm(action);else if(action==='history')showInlineHistory();else openFrame(action);};
+$('detail').onclick=e=>{const lotButton=e.target.closest('[data-lot-edit]');if(lotButton&&!busy){editLot(lotButton.dataset.lotEdit);return;}const b=e.target.closest('[data-action]');if(!b||busy)return;const action=b.dataset.action;if(action==='visibility'||action==='preorder'){saveMenu(action,b.dataset.value==='true');return;}if(action==='count'||action==='add')showForm(action);else if(action==='history')showInlineHistory();else if(action==='waste')showWaste();};
 ['search','type','statusFilter'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',render));
 $('refresh').onclick=async()=>{try{await load();}catch(e){$('status').textContent=e.message;}};
 $('loginForm').onsubmit=async e=>{e.preventDefault();pass=$('password').value.trim();$('loginError').textContent='';try{await load();sessionStorage.setItem('cct_print_code',pass);$('login').hidden=true;$('app').hidden=false;}catch(err){$('loginError').textContent=/authorized/i.test(err.message)?'Mã quản trị không đúng.':err.message;}};
-$('modalForm').onsubmit=submitForm;$('closeForm').onclick=closeForm;$('cancelForm').onclick=closeForm;$('closeFrame').onclick=()=>{$('detailFrame').src='about:blank';$('frameOverlay').hidden=true;load().catch(()=>{});};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('frameOverlay').hidden)$('closeFrame').click();else if(!$('formOverlay').hidden)closeForm();}});
+$('modalForm').onsubmit=submitForm;$('closeForm').onclick=closeForm;$('cancelForm').onclick=closeForm;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('formOverlay').hidden)closeForm();}});
 const prior=sessionStorage.getItem('cct_print_code');if(prior){$('password').value=prior;$('loginForm').requestSubmit();}
 })();
 </script></body></html>
