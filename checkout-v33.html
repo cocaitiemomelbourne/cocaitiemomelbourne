@@ -880,7 +880,7 @@ document.addEventListener("DOMContentLoaded", function () {
           "<b>",
           escapeHtml(item.name),
           "</b>",
-          item.option_text ? "<br><small>" + escapeHtml(item.option_text) + "</small>" : "",
+          (item.option_display || item.option_text) ? "<br><small>" + escapeHtml(item.option_display || item.option_text) + "</small>" : "",
           "<br>",
           "<small>$",
           money(item.price),
@@ -1115,7 +1115,7 @@ document.addEventListener("DOMContentLoaded", function () {
           html +=
             '<label class="option-choice" for="' + id + '">' +
               '<input id="' + id + '" type="radio" name="option-group-' + groupIndex + '" value="' + escapeHtml(choice) + '" data-choice-index="' + choiceIndex + '"' + ((Number(product.id) === 140 || (Number(product.id) === 40 && groupIndex > 0)) && choiceIndex === 0 ? " checked" : "") + '>' +
-              '<span>' + escapeHtml(choice) + '</span>' +
+              '<span>' + escapeHtml(group.display_labels?.[choiceIndex] || choice) + '</span>' +
             '</label>';
         });
 
@@ -1158,7 +1158,9 @@ document.addEventListener("DOMContentLoaded", function () {
             selected.push({
               group: groups[i].name || ("Option " + (i + 1)),
               choice: checked.value,
-              choiceIndex: Number(checked.dataset.choiceIndex)
+              choiceIndex: Number(checked.dataset.choiceIndex),
+              groupIndex: i,
+              displayChoice: groups[i].display_labels?.[Number(checked.dataset.choiceIndex)] || checked.value
             });
           }
         }
@@ -1188,6 +1190,13 @@ document.addEventListener("DOMContentLoaded", function () {
       .filter(function (opt, index) { return Number(product.id) === 140 ? opt.choiceIndex > 0 : (Number(product.id) !== 40 || index === 0 || opt.choiceIndex > 0); })
       .map(function (opt, index) { return (Number(product.id) === 140 || (Number(product.id) === 40 && index > 0)) ? opt.group + ": " + opt.choice : opt.choice; })
       .join(" • ");
+
+    const optionDisplay = selectedOptions
+      .filter(function (opt, index) { return Number(product.id) === 140 ? opt.choiceIndex > 0 : (Number(product.id) !== 40 || index === 0 || opt.choiceIndex > 0); })
+      .map(function (opt, index) {
+        const label = opt.displayChoice || opt.choice;
+        return (Number(product.id) === 140 || (Number(product.id) === 40 && index > 0)) ? opt.group + ": " + label : label;
+      }).join(" • ");
 
     const addonPrice = selectedOptions.reduce(function (sum, opt, index) {
       const id = Number(product.id);
@@ -1233,6 +1242,7 @@ document.addEventListener("DOMContentLoaded", function () {
         categories: Array.isArray(product.categories) ? product.categories.slice() : (product.category ? [product.category] : []),
         options: selectedOptions,
         option_text: optionText,
+        option_display: optionDisplay,
         variant_key: variantKey
       });
     }
@@ -1691,12 +1701,13 @@ document.addEventListener("DOMContentLoaded", function () {
     var en=Array.isArray(tr.option_groups_en)&&tr.option_groups_en.length?tr.option_groups_en:vi;
     var target=lang==="en"?en:vi;
     return options.map(function(opt,i){
-      var viG=vi[i]||{}, enG=en[i]||{}, targetG=target[i]||{};
+      var groupIndex=opt.groupIndex??i;
+      var viG=vi[groupIndex]||{}, enG=en[groupIndex]||{}, targetG=target[groupIndex]||{};
       var viC=Array.isArray(viG.choices)?viG.choices:[];
       var enC=Array.isArray(enG.choices)?enG.choices:[];
       var idx=viC.indexOf(opt.choice); if(idx<0) idx=enC.indexOf(opt.choice);
       var targetC=lang==="en"?enC:viC;
-      return {group:targetG.name||opt.group,choice:(idx>=0&&targetC[idx])?targetC[idx]:opt.choice,choiceIndex:idx>=0?idx:opt.choiceIndex};
+      return {group:targetG.name||opt.group,choice:(idx>=0&&targetC[idx])?targetC[idx]:opt.choice,choiceIndex:idx>=0?idx:opt.choiceIndex,groupIndex:groupIndex,displayChoice:(idx>=0&&(targetG.display_labels?.[idx]||targetC[idx]))||opt.displayChoice||opt.choice};
     });
   }
 
@@ -1715,6 +1726,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if(Array.isArray(item.options)&&item.options.length){
         item.options=translateOptions(item.options,tr,currentLang);
         item.option_text=item.options.filter(function(o,i){return Number(item.id)===140?o.choiceIndex>0:(Number(item.id)!==40||i===0||o.choiceIndex>0);}).map(function(o,i){return (Number(item.id)===140||(Number(item.id)===40&&i>0))?o.group+": "+o.choice:o.choice;}).join(" • ");
+        item.option_display=item.options.filter(function(o,i){return Number(item.id)===140?o.choiceIndex>0:(Number(item.id)!==40||i===0||o.choiceIndex>0);}).map(function(o,i){var label=o.displayChoice||o.choice;return (Number(item.id)===140||(Number(item.id)===40&&i>0))?o.group+": "+label:label;}).join(" • ");
         item.variant_key=item.id+"::"+item.option_text;
       }
     });

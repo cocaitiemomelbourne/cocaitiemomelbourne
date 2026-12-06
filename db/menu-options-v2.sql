@@ -34,8 +34,15 @@ begin
    or exists(select 1 from jsonb_array_elements((g->'choices')||(translation->'choices')) x
              where jsonb_typeof(x)<>'string' or length(btrim(x#>>'{}')) not between 1 and 160)
    then raise exception 'invalid_option_choices'; end if;
+   if exists(select 1 from jsonb_array_elements(jsonb_build_array(g,translation)) grp
+      where grp ? 'display_labels' and case
+        when jsonb_typeof(grp->'display_labels') is distinct from 'array' then true
+        else jsonb_array_length(grp->'display_labels')<>jsonb_array_length(grp->'choices')
+          or exists(select 1 from jsonb_array_elements(grp->'display_labels') label
+                    where jsonb_typeof(label)<>'string' or length(btrim(label#>>'{}')) not between 1 and 160)
+      end) then raise exception 'invalid_option_labels'; end if;
    if (p_product_id in (140,142) or (p_product_id=40 and i>=3))
-     and (g is distinct from old_vi->i or translation is distinct from old_en->i) then
+     and ((g-'display_labels') is distinct from (old_vi->i)-'display_labels' or (translation-'display_labels') is distinct from (old_en->i)-'display_labels') then
      raise exception 'linked_option_pricing';
    end if;
    if p_product_id in (1,40,140,142) and

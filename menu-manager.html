@@ -51,6 +51,7 @@ body{background:#f5f6f8;color:#28343f;font-family:system-ui,-apple-system,"Segoe
 .options-list li{display:flex;align-items:center;justify-content:space-between;min-height:50px;gap:12px;border-top:1px solid var(--line)}
 .options-list li small{display:block;color:#596774;font-size:12px}
 .options-list .option-toggle{min-height:44px;padding:5px 10px;white-space:nowrap;font-size:14px}
+.options-list li:has([data-label-editor]){flex-wrap:wrap}.options-list [data-label-editor]{flex:0 0 100%;min-width:0;margin:0 0 10px}
 .options-list .pending-option{color:#596774}.options-list .pending-option>span{text-decoration:line-through}
 @media(max-width:560px){.option-edit-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style></head><body><main class="wrap"><header class="top"><div><span class="eyebrow">CÓ CÁI TIỆM / QUẢN LÝ CỬA HÀNG</span><h1>Quản lý menu</h1><p class="muted">Sửa thông tin, thay ảnh và chuyển món lên menu ngay trên điện thoại.</p></div><nav class="links"><a href="./admin-hub.html">Quản trị</a><a href="./order-manager.html">Quản lý đơn</a><a href="./stock-check.html">Kiểm kho</a><a href="./" target="_blank" rel="noopener">Mở menu ↗</a></nav></header>
@@ -103,20 +104,36 @@ function loadOptions(product){
  const english=product?.option_groups_en||[];
  optionGroups=(product?.option_groups||[]).map((group,index)=>({
   name:group.name,nameEn:english[index]?.name||group.name,required:group.required!==false,
-  hiddenChoices:new Set(),choices:group.choices.map((choice,row)=>[choice,english[index]?.choices?.[row]||choice])
+  hiddenChoices:new Set(),
+  displayLabels:group.choices.map((choice,row)=>[group.display_labels?.[row]||choice,english[index]?.display_labels?.[row]||english[index]?.choices?.[row]||choice]),
+  choices:group.choices.map((choice,row)=>[choice,english[index]?.choices?.[row]||choice])
  }));
  optionDirty=false;
  renderOptions();
 }
+function optionTranslation(value){
+ const terms={'sứa đạn dù':'Parachute Jellyfish','sứa đạn':'Bullet Jellyfish',
+  'sứa cánh tiên':'Angel Wing Jellyfish','sứa hồ ly':'Fox Jellyfish',
+  'sứa chùm bông tuyết':'Snowflake Jellyfish','sứa chân mèo':'Cat Paw Jellyfish',
+  'sứa sợi':'Shredded Jellyfish','sứa trân châu':'Pearl Jellyfish',
+  'không thêm':'No extra','sốt thái đỏ':'Red Thai Sauce','sốt mắm nhĩ':'Premium Fish Sauce',
+  'chân gà rút xương':'Boneless Chicken Feet','trứng non':'Immature Eggs'};
+ const key=value.trim().toLocaleLowerCase('vi').replace(/\s+/g,' ');
+ if(Object.hasOwn(terms,key))return terms[key];
+ if(key.startsWith('thêm ')&&Object.hasOwn(terms,key.slice(5)))return 'Extra '+terms[key.slice(5)];
+ const portions=/^(\d+) phần$/.exec(key);
+ return portions?portions[1]+' '+(portions[1]==='1'?'portion':'portions'):'';
+}
 function renderLinkedOptions(){
  return optionGroups.map((group,index)=>{
-  const rows=group.choices.map(([vi,en],row)=>{
+  const rows=group.displayLabels.map(([vi,en],row)=>{
    const hidden=group.hiddenChoices.has(row);
    const toggle=!lockedGroup(index)&&row>0;
    return '<li data-option-row="'+row+'"'+(hidden?' class="pending-option"':'')+'><span>'+esc(vi)+
-    (en!==vi?'<small>'+esc(en)+'</small>':'')+'</span>'+
+    (en!==vi?'<small>'+esc(en)+'</small>':'')+'</span><span class="option-edit-actions">'+
+    '<button type="button" class="btn option-toggle" data-option-action="renameChoice" aria-label="'+esc('Sửa tên '+vi)+'">Sửa</button>'+
     (toggle?'<button type="button" class="btn option-toggle" data-option-action="toggleChoice" aria-label="'+
-        esc((hidden?'Hoàn tác ẩn ':'Ẩn ')+vi)+'">'+(hidden?'Hoàn tác':'Ẩn')+'</button>':'')+'</li>';
+        esc((hidden?'Hoàn tác ẩn ':'Ẩn ')+vi)+'">'+(hidden?'Hoàn tác':'Ẩn')+'</button>':'')+'</span></li>';
   }).join('');
   return '<details class="options-list" data-option-group="'+index+'" '+(index===0?'open':'')+
    '><summary>'+esc(group.name)+'</summary><ul>'+rows+'</ul></details>';
@@ -124,7 +141,7 @@ function renderLinkedOptions(){
 }
 function renderOptions(){
  const linked=linkedOptions();
- $('optionHelp').textContent=linked?'Chọn Ẩn để gỡ loại sứa khỏi nhóm khi lưu. Chị có thể hoàn tác trước khi lưu.':'Mỗi nhóm cho khách chọn một mục. Tách thành nhiều nhóm nếu khách cần chọn nhiều thứ.';
+ $('optionHelp').textContent=linked?'Bấm Sửa để đổi tên Việt–Anh mà vẫn giữ lựa chọn tính giá vốn.':'Mỗi nhóm cho khách chọn một mục. Tách thành nhiều nhóm nếu khách cần chọn nhiều thứ.';
  $('addOptionGroup').hidden=linked;
  if(linked){$('menuOptions').innerHTML=renderLinkedOptions();return;}
  $('menuOptions').innerHTML=optionGroups.map((group,index)=>{
@@ -140,8 +157,15 @@ function renderOptions(){
  }).join('');
 }
 function optionPayload(language){
- return optionGroups.map(group=>({name:(language===1?group.nameEn:group.name).trim(),required:group.required,
-  choices:group.choices.filter((_,row)=>!group.hiddenChoices.has(row)).map(pair=>pair[language].trim())}));
+ return optionGroups.map(group=>{
+  const choices=group.choices.filter((_,row)=>!group.hiddenChoices.has(row)).map(pair=>pair[language].trim());
+  const result={name:(language===1?group.nameEn:group.name).trim(),required:group.required,choices};
+  if(linkedOptions()){
+   const labels=group.displayLabels.filter((_,row)=>!group.hiddenChoices.has(row)).map(pair=>pair[language].trim());
+   if(labels.some((label,index)=>label!==choices[index]))result.display_labels=labels;
+  }
+  return result;
+ });
 }
 function markOptionsChanged(){optionDirty=true;dirty=true;requestId=makeId();}
 $('addOptionGroup').onclick=()=>{
@@ -150,7 +174,7 @@ $('addOptionGroup').onclick=()=>{
  $('menuOptions').lastElementChild.querySelector('input').focus();
 };
 $('menuOptions').addEventListener('input',event=>{
- const input=event.target,group=optionGroups[Number(input.closest('[data-option-group]').dataset.optionGroup)];
+ const input=event.target;if(input.closest('[data-label-editor]'))return;const group=optionGroups[Number(input.closest('[data-option-group]').dataset.optionGroup)];
  if(input.dataset.optionField)group[input.dataset.optionField]=input.type==='checkbox'?input.checked:input.value;
  if(input.dataset.choice!==undefined)group.choices[Number(input.closest('[data-option-row]').dataset.optionRow)][Number(input.dataset.choice)]=input.value;
  markOptionsChanged();
@@ -159,6 +183,42 @@ $('menuOptions').onclick=event=>{
  const button=event.target.closest('[data-option-action]');
  if(!button||busy)return;
  const index=Number(button.closest('[data-option-group]').dataset.optionGroup),group=optionGroups[index];
+ if(button.dataset.optionAction==='renameChoice'){
+  const line=button.closest('li'),row=Number(line.dataset.optionRow);
+  if(line.querySelector('[data-label-editor]'))return;
+  const editor=document.createElement('div');
+  editor.className='option-edit-row';
+  editor.dataset.labelEditor='';
+  editor.innerHTML='<label class="field">Tên tiếng Việt<input maxlength="160"></label>'+
+   '<label class="field">Tên tiếng Anh<input maxlength="160"></label>'+
+   '<button type="button" class="btn">Xong</button><small aria-live="polite"></small>';
+  const [vi,en]=editor.querySelectorAll('input'),hint=editor.querySelector('small');
+  [vi.value,en.value]=group.displayLabels[row];
+  let manual=false;
+  en.oninput=()=>{manual=true;};
+  vi.oninput=()=>{
+   if(manual)return;
+   const translated=optionTranslation(vi.value)||
+    (vi.value.trim()===group.choices[row][0]?group.choices[row][1]:'');
+   en.value=translated;
+   hint.textContent=translated?'':'Chưa có bản dịch chuẩn. Chị nhập tên tiếng Anh.';
+  };
+  editor.querySelector('button').onclick=()=>{
+   if(!vi.value.trim()||!en.value.trim()){hint.textContent='Nhập đủ hai tên trước khi bấm Xong.';return;}
+   group.displayLabels[row]=[vi.value.trim(),en.value.trim()];
+   const name=line.firstElementChild;
+   name.textContent=group.displayLabels[row][0];
+   const english=document.createElement('small');
+   english.textContent=group.displayLabels[row][1];
+   name.append(english);
+   editor.remove();
+   markOptionsChanged();
+   button.focus();
+  };
+  line.append(editor);
+  vi.focus();
+  return;
+ }
  if(button.dataset.optionAction==='toggleChoice'){
   const row=Number(button.closest('[data-option-row]').dataset.optionRow);
   if(lockedGroup(index)||row===0)return;
@@ -189,7 +249,7 @@ async function compress(file){if(file.size>30*1024*1024)throw Error('Ảnh vư�
 $('imageFile').onchange=async()=>{const file=$('imageFile').files[0];if(!file||busy)return;const gen=++imageGeneration;compressing=true;$('imageError').textContent='';$('imageInfo').textContent='Đang nén ảnh trên thiết bị…';$('reviewSave').disabled=true;try{const v=await compress(file);if(gen!==imageGeneration)return;if(uploadedURL)await cleanup(uploadedURL);uploadedURL='';if(imageObjectURL)URL.revokeObjectURL(imageObjectURL);imageBlob=v.blob;imageObjectURL=URL.createObjectURL(v.blob);$('imageInfo').textContent=(file.size/1024/1024).toFixed(1)+' MB → '+Math.ceil(v.blob.size/1024)+' KB · '+v.width+' × '+v.height+' px · Chưa tải lên';dirty=true;requestId=makeId();preview();}catch(e){$('imageError').textContent=err(e);$('imageInfo').textContent='Giữ ảnh hiện tại; ảnh mới chưa được tải lên.';}finally{compressing=false;$('reviewSave').disabled=false;}};
 $('removeImage').onclick=async()=>{if(busy||compressing)return;if(uploadedURL)await cleanup(uploadedURL);uploadedURL='';releaseImage();imageURL='';dirty=true;requestId=makeId();$('imageInfo').textContent='Ảnh sẽ được bỏ khi chị xác nhận lưu.';preview()};
 $('form').oninput=()=>{dirty=true;requestId=makeId();preview()};$('form').onchange=()=>{dirty=true;requestId=makeId();preview()};$('form').onsubmit=e=>e.preventDefault();$('previewVi').onclick=()=>{previewLang='vi';preview()};$('previewEn').onclick=()=>{previewLang='en';preview()};
-$('reviewSave').onclick=()=>{if(busy||compressing||!$('form').reportValidity())return;const d=data();if(!Number.isInteger(Number(d.sort_order))){$('editError').textContent=errors.invalid_sort;return;}if(d.mode==='menu'&&Number(d.price)<=0){$('editError').textContent=errors.menu_price_required;return;}if(d.mode==='menu'&&(editing?.stock_qty===0||!editing)&&!d.preorder){$('editError').textContent=errors.zero_stock_use_preorder;return;}$('confirmSummary').textContent=d.name+'\nGiá: '+money(d.price)+' · '+label(d.category)+'\nNhóm phụ: '+(secondaryLabels(d).join(' · ')||'Không chọn')+'\n'+(d.mode==='menu'?'Hiện trên menu':'Ẩn / bán riêng')+' · '+(d.preorder?'Đặt trước':'Có sẵn')+(imageBlob?'\nẢnh mới: '+Math.ceil(imageBlob.size/1024)+' KB':'')+(editing?'\nGiữ nguyên SKU: '+editing.sku:'\nTự cấp SKU mới theo nhóm hàng');$('saveError').textContent='';$('confirmDialog').showModal()};
+$('reviewSave').onclick=()=>{if(busy||compressing||!$('form').reportValidity())return;if($('menuOptions').querySelector('[data-label-editor]')){$('editError').textContent='Bấm Xong ở lựa chọn đang sửa trước khi xem lại.';return;}const d=data();if(!Number.isInteger(Number(d.sort_order))){$('editError').textContent=errors.invalid_sort;return;}if(d.mode==='menu'&&Number(d.price)<=0){$('editError').textContent=errors.menu_price_required;return;}if(d.mode==='menu'&&(editing?.stock_qty===0||!editing)&&!d.preorder){$('editError').textContent=errors.zero_stock_use_preorder;return;}$('confirmSummary').textContent=d.name+'\nGiá: '+money(d.price)+' · '+label(d.category)+'\nNhóm phụ: '+(secondaryLabels(d).join(' · ')||'Không chọn')+'\n'+(d.mode==='menu'?'Hiện trên menu':'Ẩn / bán riêng')+' · '+(d.preorder?'Đặt trước':'Có sẵn')+(imageBlob?'\nẢnh mới: '+Math.ceil(imageBlob.size/1024)+' KB':'')+(editing?'\nGiữ nguyên SKU: '+editing.sku:'\nTự cấp SKU mới theo nhóm hàng');$('saveError').textContent='';$('confirmDialog').showModal()};
 $('publish').onclick=async()=>{if(busy)return;setBusy(true);const oldImage=editing?.image_url||'';try{if(imageBlob&&!uploadedURL){$('publish').textContent='Đang tải ảnh đã nén…';const f=new FormData();f.set('passcode',pass);f.set('image',imageBlob,imageBlob.type==='image/webp'?'product.webp':'product.jpg');const upload=await imageRequest(f);uploadedURL=upload.image_url;}const payload=data();
  if(optionDirty){payload.option_groups=optionPayload(0);payload.option_groups_en=optionPayload(1);}
  const p=await rpc(optionDirty?'cct_menu_save_options_v2':'cct_menu_save_v1',{p_product_id:editing?.id||null,p_expected_updated_at:editing?.updated_at||null,p_request_id:requestId,p_data:payload});const index=products.findIndex(x=>x.id===p.id);if(index<0)products.push(p);else products[index]=p;uploadedURL='';dirty=false;$('confirmDialog').close();$('editor').close();releaseImage();$('message').textContent='Đã lưu '+p.sku+' · '+p.name+' · '+(p.is_active?'Hiện trên menu':'Ẩn / bán riêng')+'.';render();if(oldImage&&oldImage!==p.image_url)void cleanup(oldImage);}catch(e){$('saveError').textContent=err(e);}finally{setBusy(false)}};
