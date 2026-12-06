@@ -42,6 +42,16 @@ body{background:#f5f6f8;color:#28343f;font-family:system-ui,-apple-system,"Segoe
 .option-edit-group{border:1px solid var(--line);padding:12px;margin:10px 0;border-radius:12px;min-width:0}
 .option-edit-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px;margin:10px 0}
 .option-edit-row input{width:100%;min-width:0}.option-edit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.options-list{border:1px solid var(--line);border-radius:14px;margin:0;overflow:hidden;background:#fff}
+.options-list + .options-list{margin-top:8px}
+.options-list summary{cursor:pointer;display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:48px;padding:10px 14px;font-weight:700;list-style:none}
+.options-list summary::-webkit-details-marker{display:none}
+.options-list summary::after{content:"⌄";color:#657582}.options-list[open] summary::after{content:"⌃"}
+.options-list ul{margin:0;padding:0 14px;list-style:none}
+.options-list li{display:flex;align-items:center;justify-content:space-between;min-height:50px;gap:12px;border-top:1px solid var(--line)}
+.options-list li small{display:block;color:#596774;font-size:12px}
+.options-list .option-toggle{min-height:44px;padding:5px 10px;white-space:nowrap;font-size:14px}
+.options-list .pending-option{color:#596774}.options-list .pending-option>span{text-decoration:line-through}
 @media(max-width:560px){.option-edit-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style></head><body><main class="wrap"><header class="top"><div><span class="eyebrow">CÓ CÁI TIỆM / QUẢN LÝ CỬA HÀNG</span><h1>Quản lý menu</h1><p class="muted">Sửa thông tin, thay ảnh và chuyển món lên menu ngay trên điện thoại.</p></div><nav class="links"><a href="./admin-hub.html">Quản trị</a><a href="./order-manager.html">Quản lý đơn</a><a href="./stock-check.html">Kiểm kho</a><a href="./" target="_blank" rel="noopener">Mở menu ↗</a></nav></header>
 <section id="login" class="panel login"><h2>Đăng nhập quản trị</h2><p class="muted">Dùng mã giống Order Manager.</p><label class="field">Mã quản trị<input id="password" type="password" autocomplete="off"></label><button class="btn primary" id="open">Mở quản lý menu</button><p id="authMsg" class="error" role="status"></p></section>
@@ -93,35 +103,50 @@ function loadOptions(product){
  const english=product?.option_groups_en||[];
  optionGroups=(product?.option_groups||[]).map((group,index)=>({
   name:group.name,nameEn:english[index]?.name||group.name,required:group.required!==false,
-  choices:group.choices.map((choice,row)=>[choice,english[index]?.choices?.[row]||choice])
+  hiddenChoices:new Set(),choices:group.choices.map((choice,row)=>[choice,english[index]?.choices?.[row]||choice])
  }));
  optionDirty=false;
  renderOptions();
 }
+function renderLinkedOptions(){
+ return optionGroups.map((group,index)=>{
+  const rows=group.choices.map(([vi,en],row)=>{
+   const hidden=group.hiddenChoices.has(row);
+   const toggle=!lockedGroup(index)&&row>0;
+   return '<li data-option-row="'+row+'"'+(hidden?' class="pending-option"':'')+'><span>'+esc(vi)+
+    (en!==vi?'<small>'+esc(en)+'</small>':'')+'</span>'+
+    (toggle?'<button type="button" class="btn option-toggle" data-option-action="toggleChoice" aria-label="'+
+        esc((hidden?'Hoàn tác ẩn ':'Ẩn ')+vi)+'">'+(hidden?'Hoàn tác':'Ẩn')+'</button>':'')+'</li>';
+  }).join('');
+  return '<details class="options-list" data-option-group="'+index+'" '+(index===0?'open':'')+
+   '><summary>'+esc(group.name)+'</summary><ul>'+rows+'</ul></details>';
+ }).join('');
+}
 function renderOptions(){
  const linked=linkedOptions();
- $('optionHelp').textContent=linked?'Món này có quy tắc giá và định lượng riêng. Các lựa chọn có nút Bỏ có thể gỡ khỏi menu.':'Mỗi nhóm cho khách chọn một mục. Tách thành nhiều nhóm nếu khách cần chọn nhiều thứ.';
+ $('optionHelp').textContent=linked?'Chọn Ẩn để gỡ loại sứa khỏi nhóm khi lưu. Chị có thể hoàn tác trước khi lưu.':'Mỗi nhóm cho khách chọn một mục. Tách thành nhiều nhóm nếu khách cần chọn nhiều thứ.';
  $('addOptionGroup').hidden=linked;
+ if(linked){$('menuOptions').innerHTML=renderLinkedOptions();return;}
  $('menuOptions').innerHTML=optionGroups.map((group,index)=>{
-  const locked=lockedGroup(index),field=(label,attr,value,disabled)=>'<label class="field">'+label+
-   '<input type="text" maxlength="160" required '+attr+' value="'+esc(value)+'" '+(disabled?'readonly':'')+'></label>';
+  const field=(label,attr,value)=>'<label class="field">'+label+
+   '<input type="text" maxlength="160" required '+attr+' value="'+esc(value)+'"></label>';
   const rows=group.choices.map((pair,row)=>'<div class="option-edit-row" data-option-row="'+row+'">'+
-   field('Tiếng Việt','data-choice="0"',pair[0],linked)+field('English','data-choice="1"',pair[1],linked)+
-   (!locked&&(!linked||row>0)&&group.choices.length>1?'<button type="button" class="btn" data-option-action="removeChoice">Bỏ</button>':'')+'</div>').join('');
+   field('Tiếng Việt','data-choice="0"',pair[0])+field('English','data-choice="1"',pair[1])+
+   (group.choices.length>1?'<button type="button" class="btn" data-option-action="removeChoice">Bỏ</button>':'')+'</div>').join('');
   return '<fieldset class="option-edit-group" data-option-group="'+index+'"><legend>Nhóm '+(index+1)+'</legend><div class="option-edit-row">'+
-   field('Tên nhóm tiếng Việt','data-option-field="name"',group.name,linked)+field('Tên nhóm English','data-option-field="nameEn"',group.nameEn,linked)+
-   '</div><label><input type="checkbox" data-option-field="required" '+(group.required?'checked':'')+' '+(linked?'disabled':'')+'> Bắt buộc chọn</label>'+rows+
-   (!linked?'<div class="option-edit-actions"><button type="button" class="btn" data-option-action="addChoice">Thêm lựa chọn</button><button type="button" class="btn" data-option-action="removeGroup">Bỏ nhóm</button></div>':'')+'</fieldset>';
+   field('Tên nhóm tiếng Việt','data-option-field="name"',group.name)+field('Tên nhóm English','data-option-field="nameEn"',group.nameEn)+
+   '</div><label><input type="checkbox" data-option-field="required" '+(group.required?'checked':'')+'> Bắt buộc chọn</label>'+rows+
+   '<div class="option-edit-actions"><button type="button" class="btn" data-option-action="addChoice">Thêm lựa chọn</button><button type="button" class="btn" data-option-action="removeGroup">Bỏ nhóm</button></div></fieldset>';
  }).join('');
 }
 function optionPayload(language){
  return optionGroups.map(group=>({name:(language===1?group.nameEn:group.name).trim(),required:group.required,
-  choices:group.choices.map(pair=>pair[language].trim())}));
+  choices:group.choices.filter((_,row)=>!group.hiddenChoices.has(row)).map(pair=>pair[language].trim())}));
 }
 function markOptionsChanged(){optionDirty=true;dirty=true;requestId=makeId();}
 $('addOptionGroup').onclick=()=>{
  if(busy||linkedOptions()||optionGroups.length>=20)return;
- optionGroups.push({name:'',nameEn:'',required:true,choices:[['','']]});markOptionsChanged();renderOptions();
+ optionGroups.push({name:'',nameEn:'',required:true,hiddenChoices:new Set(),choices:[['','']]});markOptionsChanged();renderOptions();
  $('menuOptions').lastElementChild.querySelector('input').focus();
 };
 $('menuOptions').addEventListener('input',event=>{
@@ -134,6 +159,17 @@ $('menuOptions').onclick=event=>{
  const button=event.target.closest('[data-option-action]');
  if(!button||busy)return;
  const index=Number(button.closest('[data-option-group]').dataset.optionGroup),group=optionGroups[index];
+ if(button.dataset.optionAction==='toggleChoice'){
+  const row=Number(button.closest('[data-option-row]').dataset.optionRow);
+  if(lockedGroup(index)||row===0)return;
+  const hidden=!group.hiddenChoices.has(row);
+  if(hidden)group.hiddenChoices.add(row);else group.hiddenChoices.delete(row);
+  button.closest('li').classList.toggle('pending-option',hidden);
+  button.textContent=hidden?'Hoàn tác':'Ẩn';
+  button.setAttribute('aria-label',(hidden?'Hoàn tác ẩn ':'Ẩn ')+group.choices[row][0]);
+  markOptionsChanged();
+  return;
+ }
  switch(button.dataset.optionAction){
   case 'addChoice': if(group.choices.length>=30)return;group.choices.push(['','']);break;
   case 'removeChoice':group.choices.splice(Number(button.closest('[data-option-row]').dataset.optionRow),1);break;
