@@ -175,14 +175,22 @@ async function showInlineHistory(){
   if(i.kind==='retail'){
    const rows=await rpc('cct_stock_history_v2',{p_product_id:i.id,p_limit:50});
    if(key!==selected||!panel.isConnected)return;
-   const sources=await rpc('cct_waste_sources_v1').catch(()=>null);
+   const snapshot=await rpc('cct_retail_stock_reconciliation_v1',{p_product_id:i.id}).catch(()=>null);
+   const sources=snapshot?null:await rpc('cct_waste_sources_v1').catch(()=>null);
    if(key!==selected||!panel.isConnected)return;
    const fifo=sources?.find(row=>row.kind==='retail'&&Number(row.source_id)===Number(i.id));
-   const difference=fifo&&i.stock_qty!=null&&Number(fifo.available)!==Number(i.stock_qty);
-   const comparison=fifo?'<p class="tip">Tồn lưu cho menu: '+esc(i.stock_qty??'Chưa theo dõi')+
-    ' · Số dư lô FIFO dùng cho hao hụt: '+qty(fifo.available)+' phần'+
+   const balance=snapshot?.fifo_balance??fifo?.available;
+   const menuStock=snapshot?snapshot.menu_stock:i.stock_qty;
+   const difference=balance!=null&&menuStock!=null&&Number(balance)!==Number(menuStock);
+   const comparison=balance!=null?'<p class="tip">Tồn lưu cho menu: '+esc(menuStock??'Chưa theo dõi')+
+    ' · Số dư lô FIFO dùng cho hao hụt: '+qty(balance)+' phần'+
     (difference?' · Hai số đang lệch. Kiểm tra điều chỉnh tồn, lô và đơn trước khi sửa.':'')+'</p>':'';
-   panel.innerHTML=comparison+'<h3>Lịch sử điều chỉnh tồn · '+esc(i.name)+'</h3><p class="muted">Các lô vốn đã nằm ngay phía trên. Đây là lịch sử kiểm kho, không phải danh sách đơn bán.</p>'+
+   const detail=snapshot?'<h3>Đối chiếu đơn và hao hụt</h3><p class="muted">Đang giữ theo đơn: <strong>'+qty(snapshot.reserved)+' phần</strong></p>'+
+    snapshot.orders.map(line=>'<div class="fifo-entry">'+esc(line.order_number)+' · '+esc(line.status)+
+      ' · '+qty(line.quantity)+' phần · '+(line.deducted==='true'?'Đã trừ tồn lúc ghi đơn':line.deducted==='false'?'Không trừ tồn lúc ghi đơn':'Đơn cũ chưa có cờ trừ tồn')+'</div>').join('')+
+    snapshot.waste.map(event=>'<div class="fifo-entry">Hao hụt · '+esc(event.occurred_on)+' · '+qty(event.quantity)+
+      ' phần · '+(event.voided?'Đã hủy phiếu':'Đã ghi phiếu')+'</div>').join(''):'';
+   panel.innerHTML=comparison+detail+'<h3>Lịch sử điều chỉnh tồn · '+esc(i.name)+'</h3><p class="muted">Các lô vốn đã nằm ngay phía trên. Đây là lịch sử kiểm kho, không phải danh sách đơn bán.</p>'+
    (rows.length?rows.map(x=>'<div class="fifo-entry"><b>'+esc(String(x.changed_at||'').slice(0,10))+'</b> · '+esc(x.old_qty??'—')+' → '+esc(x.new_qty??'—')+' phần · '+esc(x.reason||x.action||'Điều chỉnh')+'</div>').join(''):'<p class="muted">Chưa có lần điều chỉnh tồn.</p>');
   }else{
    const [rows,counts]=await Promise.all([rpc('cct_ingredient_fifo_history_v1',{p_ingredient_id:i.id,p_limit:100}),rpc('cct_ingredient_physical_count_v1',{p_action:'history',p_ingredient_id:i.id})]);if(key!==selected||!panel.isConnected)return;
