@@ -26,7 +26,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lot .amount{display:flex;flex-direction:column;align-items:flex-end;gap:5px}.lot-edit{border:1px solid #dce3eb;background:#f5f7f9;color:#293846;border-radius:8px;padding:8px 12px;min-height:36px;font-size:12px;font-weight:750;align-self:flex-end}.lot-edit:focus-visible{outline:3px solid #abc1d5;outline-offset:2px}
 .lot{align-items:center;min-width:0}.lot>div:first-child{min-width:0}.lot .muted{overflow-wrap:anywhere}.lot .amount strong,.lot .amount span{white-space:normal;text-align:right}
 @media(max-width:760px){.lot{gap:10px}.lot .amount{min-width:98px}.lot-edit{width:100%;padding:8px 6px}.lot .amount strong{font-size:13px}}
-.inventory-reconcile{background:#f1f4f7;border-radius:10px;margin:12px 0;padding:12px;display:grid;gap:6px;font-size:12px}.inventory-reconcile span{display:flex;justify-content:space-between;gap:12px}.inventory-reconcile b{font-size:13px}#inlineHistory{margin-top:15px;padding-top:12px;border-top:1px solid #e5e8ed}.fifo-entry{border-bottom:1px solid #edf0f3;padding:9px 0;font-size:12px;line-height:1.5}</style></head><body><main class="container">
+.inventory-reconcile{background:#f1f4f7;border-radius:10px;margin:12px 0;padding:12px;display:grid;gap:6px;font-size:12px}.inventory-reconcile span{display:flex;justify-content:space-between;gap:12px}.inventory-reconcile b{font-size:13px}#inlineHistory{margin-top:15px;padding-top:12px;border-top:1px solid #e5e8ed}.fifo-entry{border-bottom:1px solid #edf0f3;padding:9px 0;font-size:12px;line-height:1.5}</style><link rel="stylesheet" href="./manager-ui-v2.css"><link rel="manifest" href="./manager.webmanifest"><meta name="theme-color" content="#18334a"></head><body><main class="container">
 <header class="top"><div><div class="eyebrow">CÓ CÁI TIỆM / QUẢN TRỊ</div><h1>Kho & Giá vốn</h1><p class="muted" style="margin:0">Một danh sách · Một hồ sơ mỗi món · Không chuyển qua lại nhiều trang</p></div><nav class="nav"><a href="./admin-hub.html">Quản lý cửa hàng</a><a href="./sales-dashboard.html">Sales Analytics</a></nav></header>
 <section id="login" class="panel login"><h2>Đăng nhập</h2><p class="muted">Dùng mã quản trị hiện tại.</p><form id="loginForm"><label class="field">Mã quản trị<input id="password" type="password" autocomplete="current-password" required></label><button class="btn" style="margin-top:14px">Mở kho</button><p id="loginError" class="error"></p></form></section>
 <div id="app" hidden>
@@ -219,4 +219,4 @@ $('modalForm').onsubmit=submitForm;$('closeForm').onclick=closeForm;$('cancelFor
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('formOverlay').hidden)closeForm();}});
 const prior=sessionStorage.getItem('cct_print_code');if(prior){$('password').value=prior;$('loginForm').requestSubmit();}
 })();
-</script></body></html>
+</script><script src="./manager-ui-v2.js"></script></body></html>
