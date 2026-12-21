@@ -1,0 +1,21 @@
+/* Tiệm Manager v2 shared navigation, screen only */
+@media screen{
+:root{--ink:#18334a;--muted:#62758a;--line:#dce4ed;--bg:#f2f5f9;--accent:#286b91;--dark:#18334a}
+body{font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif;background:#f2f5f9}
+.tm-nav{position:fixed;z-index:90;bottom:0;left:0;right:0;display:flex;justify-content:center;background:#fff;border-top:1px solid #dce4ed;padding:7px 0 calc(7px + env(safe-area-inset-bottom));box-shadow:0 -3px 18px #18334a0c}
+.tm-nav a{flex:1;max-width:150px;text-align:center;text-decoration:none;color:#62758a;font-size:11px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.tm-nav a[aria-current=page]{color:#18334a;font-weight:800}.tm-nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.tm-page{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+body.v9-active #app.v9-inbox{height:calc(100dvh - 100px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
+#app.hidden~.tm-nav,body.v12-detail-open .tm-nav{display:none}
+#app .top h1{font-size:27px;letter-spacing:-.04em}
+#app .top>div:last-child>a{display:none!important}
+#app .top>div:last-child{display:flex;gap:8px;flex-wrap:wrap}
+#app .top .btn{min-height:44px;border-radius:12px}
+#app .order{padding:14px;border-radius:14px;border-color:#dce4ed}
+#app .order.active{background:#eaf2fa;border-color:#286b91}
+#app .v9-status-tab.active{background:#18334a;border-color:#18334a}
+#app .v9-detail-title{background:#f2f5f9}
+@media(max-width:760px){body.v9-active #app.v9-inbox{height:calc(100dvh - 86px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}body.v12-detail-open #app.v9-inbox{height:calc(100dvh - 16px - env(safe-area-inset-top))}.wrap{padding-top:max(10px,env(safe-area-inset-top))}#app .top{gap:8px}#app .top .muted{font-size:12px}#app input,#app select,#app textarea{font-size:16px}.v9-list-pane .left{padding:8px}}
+}
+@media print{.tm-nav{display:none!important}}
