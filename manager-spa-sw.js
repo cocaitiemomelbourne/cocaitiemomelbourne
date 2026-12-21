@@ -1,0 +1,3 @@
+// Do not cache administrative responses or credentials.
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('fetch',event=>{const u=new URL(event.request.url);if(event.request.mode==='navigate'&&u.origin===self.location.origin&&u.pathname.endsWith('/manager-spa.html'))event.respondWith(fetch(event.request).catch(()=>new Response('Tiệm Manager cần kết nối Internet.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));});
