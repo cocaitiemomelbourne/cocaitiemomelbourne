@@ -1,0 +1,17 @@
+{
+  "id": "./manager-spa.html",
+  "name": "Tiệm Manager SPA",
+  "short_name": "Tiệm Manager",
+  "start_url": "./manager-spa.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#18334a",
+  "background_color": "#edf2f7",
+  "icons": [
+    {
+      "src": "./manager-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
