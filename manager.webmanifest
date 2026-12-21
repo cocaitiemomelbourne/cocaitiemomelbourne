@@ -3,7 +3,7 @@
   "name": "Tiệm Manager",
   "short_name": "Tiệm Manager",
   "lang": "vi",
-  "start_url": "./admin-hub.html",
+  "start_url": "./manager-v2-home.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f6f9",
