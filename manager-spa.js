@@ -80,7 +80,7 @@ function orderDetail(x){
  for(let line of lines){if(/^tổng(?: cộng)?\s*:/i.test(line)){total=line.replace(/^[^:]+:\s*/,'');continue}if(/^(?:nhận hàng|ngày pick up|giờ pick up|ngày giao|giờ giao|địa chỉ|ghi chú|phí ship|giảm giá)\s*:/i.test(line)){let i=line.indexOf(':');if(line.slice(i+1).trim())meta.push([line.slice(0,i),line.slice(i+1).trim()]);continue}if(/^(?:sđt|sdt|điện thoại)\s*:/i.test(line)||line===String(x.customer_name||''))continue;let m=line.match(/^(\d+)\s*[x×]\s*(.+?)(?:\s+(\$[\d,.]+))?$/i);if(m)items.push([m[1],m[2],m[3]||'']);else other.push(line)}
  let html='<div class="order-heading"><small>CHI TIẾT ĐƠN HÀNG</small><h2>'+esc(x.order_number||'Đơn hàng')+'</h2><span class="tag">'+esc(labels[x.status]||x.status||'')+'</span></div><div class="order-customer"><div><strong>'+esc(x.customer_name||'Khách hàng')+'</strong><small>'+esc(x.phone||'')+'</small></div>'+(x.phone?'<a class="btn" href="tel:'+esc(String(x.phone).replace(/[^+\d]/g,''))+'">Gọi</a>':'')+'</div><div class="order-section"><h3>Món đã đặt</h3>'+items.map(([q,n,p])=>'<div class="order-item"><span class="order-qty">'+esc(q)+'×</span><strong>'+esc(n)+'</strong><b>'+esc(p)+'</b></div>').join('')+(other.length?'<p class="order-other">'+esc(other.join('\n'))+'</p>':'')+(!items.length&&!other.length?'<p class="notice">Chưa có nội dung món.</p>':'')+(total?'<div class="order-total"><span>Tổng theo đơn</span><strong>'+esc(total)+'</strong></div>':'')+'</div>';
  if(meta.length)html+='<div class="order-section"><h3>Nhận hàng & ghi chú</h3>'+meta.map(([k,v])=>'<div class="order-meta"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
- html+='<div class="order-tools"><button class="btn" data-copy-order>Sao chép đơn</button><button class="btn" data-native-edit="'+esc(x.order_token)+'">Sửa món</button><button class="btn" data-native-print>In nội dung đơn</button></div><details class="order-raw"><summary>Nội dung gốc</summary><pre>'+esc(raw)+'</pre></details>';return html
+ html+='<div class="order-tools"><button class="btn" data-copy-order>Sao chép đơn</button><button class="btn" data-native-edit="'+esc(x.order_token)+'">Sửa món</button><button class="btn" data-native-receipt="'+esc(x.order_token)+'">Bill 58mm</button><button class="btn" data-native-kitchen="'+esc(x.order_token)+'">Phiếu bếp</button></div><details class="order-raw"><summary>Nội dung gốc</summary><pre>'+esc(raw)+'</pre></details>';return html
 }
 document.addEventListener('click',async e=>{let b=e.target.closest('[data-copy-order],[data-order-workspace]');if(!b)return;if(b.hasAttribute('data-copy-order')){try{await navigator.clipboard.writeText($('detailBody').querySelector('.order-raw pre').textContent);b.textContent='Đã sao chép'}catch{b.textContent='Không sao chép được'}}else{$('detail').close();window.open('./order-manager.html','_blank','noopener,noreferrer')}});
 
@@ -153,3 +153,90 @@ async function nativeProduct(id){
  f.onsubmit=async e=>{e.preventDefault();if(busy||epoch!==state.epoch||!state.pass)return;let msg=f.querySelector('[role=status]'),v=n=>f.elements[n].value.trim();if(!pending){let d={name:v('vi'),name_en:v('en'),description:v('dv'),description_en:v('de'),price:v('price'),category:v('cat'),categories:[...f.querySelectorAll('[name=extra]:checked')].map(x=>x.value).filter(x=>x!==v('cat')),mode:v('mode'),preorder:v('pre')==='true',sort_order:v('sort'),sku_group:'',is_featured:f.elements.featured.checked,image_url:p?.image_url||''};if(!d.name||!d.category||(d.mode==='menu'&&(d.price===''||Number(d.price)<=0))||(d.mode==='menu'&&!d.preorder&&(!p||Number(p.stock_qty)===0))){msg.textContent='Kiểm tra tên, nhóm, giá. Món chưa có tồn cần để Đặt trước.';return}if(!confirm('Lưu sản phẩm '+d.name+' trên menu thật?'))return;pending={p_product_id:p?.id||null,p_expected_updated_at:p?.updated_at||null,p_request_id:request,p_data:d}}
  busy=true;[...f.elements].forEach(x=>x.disabled=true);try{let result=await rpc('cct_menu_save_v1',pending);if(!result?.id)throw Error('Phản hồi chưa rõ');state.data={};if(epoch===state.epoch){await go('menu',true);$('status').textContent='Đã lưu '+result.name}}catch(err){if(epoch===state.epoch){msg.textContent='Chưa xác nhận kết quả. Thử lại cùng mã yêu cầu hoặc kiểm tra menu trước khi tạo lại. '+err.message;f.querySelector('[type=submit]').disabled=false}}finally{busy=false}};
 }
+
+function nativePrintDate(v){return v?new Date(v).toLocaleString('en-AU',{timeZone:'Australia/Melbourne'}):'—'}
+function nativeLineMoney(i){let n=i.line_total??(i.unit_price!=null?Number(i.unit_price)*Number(i.qty):null);return n!=null&&Number.isFinite(Number(n))?money(Number(n)):'Chưa có giá'}
+function nativePrintPricing(v){let shipping=['delivery','auspost'].includes(v.fulfilment_method),pending=shipping&&v.delivery_fee==null,discount=Number(v.discount_amount||0),amount=v.subtotal==null?v.total:Math.max(0,Number(v.subtotal)+(shipping&&!pending?Number(v.delivery_fee):0)-discount);return {shipping,pending,discount,amount,label:pending?'Tạm tính':'Tổng'}}
+function nativeReceiptCanvas(v,kitchen){
+  const en=v.language==="en",t=(vi,english)=>en?english:vi;
+  // 384 dots is the printer's stated printable width on 58 mm paper.
+  const width=384,pad=16,usable=width-pad*2,lines=[];
+  const measure=document.createElement("canvas").getContext("2d");
+  function add(value,size=20,bold=false,center=false){
+    size+=4; // Two font-size steps larger for every receipt text style.
+    measure.font=(bold?"bold ":"")+size+"px Arial, sans-serif";
+    const paragraphs=String(value??"").split(/\r?\n/);
+    for(const paragraph of paragraphs){
+      let line="";
+      for(const word of paragraph.split(/\s+/).filter(Boolean)){
+        if(line&&measure.measureText(line+" "+word).width>usable){lines.push({text:line,size,bold,center});line=""}
+        // Split addresses, URLs or other tokens wider than the printable area.
+        for(const character of (line?" ":"")+word){
+          if(measure.measureText(line+character).width>usable){lines.push({text:line,size,bold,center});line=""}
+          line+=character;
+        }
+      }
+      lines.push({text:line,size,bold,center});
+    }
+  }
+  function rule(){lines.push({rule:true})}
+  add("CÓ CÁI TIỆM",28,true,true);if(kitchen)add("PHIẾU BẾP",24,true,true);
+  add(t("Ăn Vặt Melbourne","Vietnamese Snacks Melbourne"),18,false,true);rule();
+  add(v.order_number,25,true);add(nativePrintDate(v.created_at),18);
+  add(t("Khách: ","Customer: ")+(v.customer_name||"—"));add(t("SĐT: ","Phone: ")+(v.phone||"—"));rule();
+  add(t("MÓN HÀNG","ITEMS"),20,true);
+  if(!v.items.length)add(t("Không đọc được danh sách món. Xem nội dung đơn gốc.","Items unavailable. Please check the original order."));
+  for(const it of v.items){
+    add((it.qty||1)+" × "+(it.name||"Món"),22,true);
+    if(it.option_text)add(it.option_text,19);
+    if(!kitchen)add(t("Thành tiền: ","Line total: ")+nativeLineMoney(it),19);
+    lines.push({gap:6});
+  }
+  rule();add(t("GIAO NHẬN","FULFILMENT"),20,true);
+  add(({pickup:"Pick up Springvale",delivery:"Delivery Melbourne",auspost:"AusPost"})[v.fulfilment_method]||v.fulfilment_method||"—");
+  if(v.recipient_name&&v.recipient_name!==v.customer_name)add(t("Người nhận: ","Recipient: ")+v.recipient_name);
+  if(v.pickup_date)add("Pick up: "+String(v.pickup_date)+(v.pickup_time?" • "+String(v.pickup_time).slice(0,5):""));
+  if(v.delivery_date)add("Delivery: "+v.delivery_date);if(v.shipping_address)add(t("Địa chỉ: ","Address: ")+v.shipping_address);
+  if(!kitchen){
+    rule();add(t("THANH TOÁN","PAYMENT"),20,true);
+    const shipping=v.fulfilment_method==="delivery"||v.fulfilment_method==="auspost";
+    if(shipping)add(t("Tiền món: ","Items subtotal: ")+money(v.subtotal));
+    if(shipping)add((v.fulfilment_method==="auspost"?"AusPost":"Delivery")+": "+(v.delivery_fee==null?t("Chờ báo giá","To be confirmed"):money(v.delivery_fee)));
+    const pricing=nativePrintPricing(v);
+    if(pricing.discount>0)add("Discount: -"+money(pricing.discount)+(v.discount_type==="percent"&&v.discount_value!==null?" ("+Number(v.discount_value).toFixed(2).replace(".00","")+"%)":""),19);
+    add((en?(pricing.pending?"PROVISIONAL TOTAL":"TOTAL"):pricing.label.toUpperCase())+": "+money(pricing.amount),26,true);
+  }
+  rule();add(t("GHI CHÚ","NOTE"),20,true);add(!v.customer_note||v.customer_note==="Không có"?t("Không có","None"):v.customer_note,20,kitchen);
+  if(!kitchen){rule();add(t("Cảm ơn bạn đã ủng hộ","Thank you for your support"),19,false,true);add("Có Cái Tiệm",20,true,true);add("@cocaitiem.o.melbourne",17,false,true)}
+  const height=pad*2+lines.reduce((sum,l)=>sum+(l.rule?16:l.gap||Math.ceil(l.size*1.35)),0);
+  if(height>30000)throw new Error("Phiếu quá dài. Vui lòng in từng phần.");
+  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);ctx.fillStyle="#000";ctx.textBaseline="top";
+  let y=pad;
+  for(const line of lines){
+    if(line.rule){ctx.fillRect(pad,y+8,usable,1);y+=16;continue}
+    if(line.gap){y+=line.gap;continue}
+    ctx.font=(line.bold?"bold ":"")+line.size+"px Arial, sans-serif";
+    ctx.textAlign=line.center?"center":"left";ctx.fillText(line.text,line.center?width/2:pad,y);y+=Math.ceil(line.size*1.35);
+  }
+  // Remove grey antialiasing pixels before the print app processes the image.
+  // Keep the native 384-dot width; enlarging then shrinking softens small letters.
+  const pixels=ctx.getImageData(0,0,width,height);
+  for(let i=0;i<pixels.data.length;i+=4){
+    const value=pixels.data[i]<160?0:255;
+    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;
+    pixels.data[i+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  return canvas;
+}
+
+let nativePrintURL=null;
+function clearNativePrint(){if(nativePrintURL){URL.revokeObjectURL(nativePrintURL);nativePrintURL=null}document.getElementById('nativePrintArea')?.remove()}
+$('detail').addEventListener('close',clearNativePrint);
+document.addEventListener('click',async e=>{
+ let b=e.target.closest('[data-native-receipt],[data-native-kitchen]');if(!b)return;let kitchen=b.hasAttribute('data-native-kitchen'),token=b.dataset.nativeKitchen||b.dataset.nativeReceipt,order=(state.data.orders||[]).find(x=>x.order_token===token);if(!order)return;
+ if(!Array.isArray(order.order_items)||!order.order_items.length){alert('Đơn cũ thiếu dữ liệu món có cấu trúc. Dùng nội dung gốc để tránh in sai.');return}
+ let v={...order,items:order.order_items};if(!kitchen&&(v.subtotal==null||!Number.isFinite(Number(v.subtotal))||v.items.some(i=>nativeLineMoney(i)==='Chưa có giá'))){alert('Đơn thiếu giá xác nhận. Không tạo bill có số tiền sai.');return}
+ b.disabled=true;try{let canvas=nativeReceiptCanvas(v,kitchen),blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('Không tạo được ảnh');if(!b.isConnected||!$('detail').open)return;clearNativePrint();let old=$('detailBody').querySelector('[data-print-preview]');old?.remove();nativePrintURL=URL.createObjectURL(blob);let url=nativePrintURL,filename=String(v.order_number).replace(/[^a-zA-Z0-9_-]/g,'_')+(kitchen?'-bep':'-bill')+'-58mm.png';let preview=document.createElement('section');preview.className='panel';preview.dataset.printPreview='';preview.innerHTML='<h2>'+ (kitchen?'Phiếu bếp':'Bill 58mm')+'</h2><p>Ảnh đen trắng 384 dots. Nhấn giữ ảnh để lưu hoặc chia sẻ sang ứng dụng máy in.</p><img alt="Phiếu in" style="display:block;width:100%;max-width:384px;margin:auto"><button class="btn primary" data-share>Chia sẻ / lưu ảnh</button><button class="btn" data-print>In qua hệ thống</button><p role="status"></p>';preview.querySelector('img').src=url;let area=document.createElement('section');area.id='nativePrintArea';let img=document.createElement('img');img.src=url;img.style.width='48mm';area.append(img);document.body.append(area);preview.querySelector('[data-share]').onclick=async()=>{let file=new File([blob],filename,{type:'image/png'});try{if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});else{let link=document.createElement('a');link.href=url;link.download=filename;link.click()}}catch(err){if(err.name!=='AbortError')preview.querySelector('[role=status]').textContent='Nhấn giữ ảnh để lưu.'}};preview.querySelector('[data-print]').onclick=()=>window.print();$('detailBody').append(preview);preview.scrollIntoView({block:'start'})}catch(err){alert(err.message)}finally{b.disabled=false}
+});
