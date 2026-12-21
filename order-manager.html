@@ -570,11 +570,11 @@ body{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial
 @media print{.v14-print-tools{display:none!important}.v13-receipt-visible{display:block!important}}
 </style>
 <style>.measured-row{display:grid!important;grid-template-columns:minmax(0,2fr) minmax(80px,1fr) minmax(100px,1fr);gap:10px;align-items:end;border-color:#b9c7b3;background:#f7faf5}.measured-row>.custom-label,.measured-components,.measured-add,.measured-help,.measured-note,.measured-summary,.measured-row>.remove-item{grid-column:1/-1}.measured-row label{font-size:12px;display:grid;gap:7px;margin:0;min-width:0}.measured-row input,.measured-row select{width:100%;min-width:0;padding:11px;border:1px solid #d8cec3;border-radius:9px;background:white;font-size:16px}.measured-components{display:grid;gap:10px}.measured-component{display:grid;grid-template-columns:minmax(0,2fr) minmax(85px,1fr) 30px auto;gap:8px;align-items:end;padding:12px;border:1px solid #d9e2d5;border-radius:10px;background:white}.measured-remove{align-self:end;min-height:42px}.measured-unit{font-size:12px;align-self:center;padding-top:20px}.measured-summary{margin:0;color:#496345}.measured-help{line-height:1.6;margin:0}.measured-row>.custom-name{background:#edf3e9;font-weight:700}.measured-add{justify-self:start}.measured-note{grid-column:1/-1}input.option-input[type=hidden]{display:none!important}@media(max-width:650px){.measured-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.measured-row>.custom-name{grid-column:1/-1}.measured-component{grid-template-columns:minmax(0,1fr) 30px auto}.measured-source-label{grid-column:1/-1}.measured-unit{padding-top:20px}#editRows .measured-row.v12-expanded>label{display:grid!important;margin-top:10px}#editRows .measured-row.v12-expanded>.measured-components{margin-top:12px}#editRows .measured-row.v12-expanded>.custom-name{display:none!important}}
-</style></head>
+</style><link rel="stylesheet" href="./manager-ui-v2.css"><link rel="manifest" href="./manager.webmanifest"><meta name="theme-color" content="#18334a"></head>
 <body>
 <div class="wrap">
 <section id="login" class="login card">
-  <h1>Order Manager</h1>
+  <h1>Đơn hàng</h1>
   <div class="muted">Có Cái Tiệm • quản lý đơn, báo phí và in bill tại một nơi</div>
   <input id="passcode" type="password" placeholder="Mã quản trị">
   <button id="unlock" class="btn wide">Mở Order Manager</button>
@@ -2076,7 +2076,7 @@ const saved=sessionStorage.getItem("cct_print_code");if(saved){passcode.value=sa
   });
 })();
 </script>
-</body>
+<script src="./manager-ui-v2.js"></script></body>
 </html>
 
 
