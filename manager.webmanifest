@@ -1,0 +1,19 @@
+{
+  "id": "./admin-hub.html",
+  "name": "Tiệm Manager",
+  "short_name": "Tiệm Manager",
+  "lang": "vi",
+  "start_url": "./admin-hub.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#18334a",
+  "icons": [
+    {
+      "src": "./manager-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
