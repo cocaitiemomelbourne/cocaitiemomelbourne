@@ -635,7 +635,7 @@ body{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial
         <button id="saveDiscount" class="btn primary">Lưu discount</button>
       </div>
       <div class="muted" style="margin-top:5px">Giảm % chỉ tính trên tiền món, không giảm phí Delivery/AusPost.</div>
-      <div class="delivery-editor"><label for="tipInput">Tips / Bonus ($)</label><input id="tipInput" type="number" min="0" max="999999.99" step=".01" inputmode="decimal"><button id="saveTip" class="btn primary">Lưu Tips</button></div><div id="actualShippingEditor" class="delivery-editor hidden"><label for="actualShippingInput">Chi phí ship thực tế ($)</label><input id="actualShippingInput" type="number" min="0" max="999999.99" step=".01" placeholder="Chưa xác định"><button id="saveActualShipping" class="btn primary">Lưu chi phí ship</button></div><div id="deliveryEditor" class="hidden">
+      <div class="delivery-editor"><label for="tipInput">Tips / Bonus ($)</label><input id="tipInput" type="number" min="0" max="999999.99" step=".01" inputmode="decimal"><button id="saveTip" class="btn primary">Lưu Tips</button></div><div class="delivery-editor"><label for="receivedPaymentInput">Tiền thực nhận lũy kế ($)</label><input id="receivedPaymentInput" type="number" min="0" max="999999.99" step=".01" placeholder="Chưa xác nhận"><button id="saveReceivedPayment" class="btn primary">Lưu tiền thực nhận</button><span id="receivedPaymentStatus"></span></div><div id="actualShippingEditor" class="delivery-editor hidden"><label for="actualShippingInput">Chi phí ship thực tế ($)</label><input id="actualShippingInput" type="number" min="0" max="999999.99" step=".01" placeholder="Chưa xác định"><button id="saveActualShipping" class="btn primary">Lưu chi phí ship</button></div><div id="deliveryEditor" class="hidden">
         <div class="delivery-editor">
           <input id="deliveryInput" inputmode="decimal" placeholder="Nhập phí delivery, ví dụ 8">
           <button id="savePrice" class="btn primary">Lưu giá</button>
@@ -969,7 +969,7 @@ function viewOf(o){
     pickup_time:o.pickup_time||String(o.order_text||"").match(/(?:Giờ pick up|Pickup time):\s*([^\n]+)/i)?.[1]||"",
     subtotal:subtotal,
     delivery_fee:o.delivery_fee!==null&&o.delivery_fee!==undefined?Number(o.delivery_fee):legacy.delivery_fee,
-    tip_amount:Number(o.tip_amount||0),shipping_cost_actual:o.shipping_cost_actual,updated_at:o.updated_at,
+    tip_amount:Number(o.tip_amount||0),payment_received_amount:o.payment_received_amount,shipping_cost_actual:o.shipping_cost_actual,updated_at:o.updated_at,
     discount_type:o.discount_type||"",
     discount_value:o.discount_value!==null&&o.discount_value!==undefined?Number(o.discount_value):null,
     discount_amount:o.discount_amount!==null&&o.discount_amount!==undefined?Number(o.discount_amount):0,
@@ -1479,7 +1479,9 @@ function renderOrder(o){
     deliveryEditor.classList.add("hidden");deliveryInput.value="";
   }
   document.getElementById("actualShippingEditor").classList.toggle("hidden",!["delivery","auspost"].includes(v.fulfilment_method));document.getElementById("actualShippingInput").value=v.shipping_cost_actual??"";
-  document.getElementById("tipInput").value=String(v.tip_amount||0);
+  document.getElementById("receivedPaymentInput").value=v.payment_received_amount??"";
+ document.getElementById("receivedPaymentStatus").textContent=v.payment_received_amount==null?"Chưa xác nhận":v.total==null?"Chưa chốt tổng":Number(v.payment_received_amount)>Number(v.total)?"Nhận vượt "+money(Number(v.payment_received_amount)-Number(v.total)):Number(v.payment_received_amount)===Number(v.total)?"Đã thanh toán đủ":"Còn phải thu "+money(Number(v.total)-Number(v.payment_received_amount));
+ document.getElementById("tipInput").value=String(v.tip_amount||0);
   discountType.value=v.discount_type||"";
   discountInput.value=v.discount_value===null?"":String(v.discount_value);
   discountInput.disabled=!discountType.value;
@@ -1633,6 +1635,12 @@ document.getElementById("saveActualShipping").addEventListener("click",async fun
  if(cost!==null&&(!Number.isFinite(cost)||cost<0||cost>999999.99||Math.abs(cost*100-Math.round(cost*100))>1e-6)){saveMsg.textContent="Chi phí không hợp lệ.";return}
  if(!confirm("Lưu chi phí ship riêng cho "+v.order_number+"?"))return;
  this.disabled=true;try{await rpc("cct_shipping_actual_save_v1",{p_passcode:code,p_order_token:v.order_token,p_expected_updated_at:v.updated_at,p_cost:cost});await fetchOrders();saveMsg.textContent="Đã lưu chi phí ship."}catch(e){saveMsg.textContent="Chưa xác nhận kết quả. Tải lại đơn trước khi thử lại."}finally{this.disabled=false}
+});
+document.getElementById("saveReceivedPayment").addEventListener("click",async function(){
+ const v=currentView;if(!v)return;const raw=document.getElementById("receivedPaymentInput").value,amount=raw===""?null:Number(raw);
+ if(amount!==null&&(!Number.isFinite(amount)||amount<0||amount>999999.99||Math.abs(amount*100-Math.round(amount*100))>1e-6)){saveMsg.textContent="Số tiền không hợp lệ.";return}
+ if(!confirm("Lưu tổng tiền thực nhận lũy kế cho "+v.order_number+"?"))return;
+ this.disabled=true;try{await rpc("cct_payment_received_save_v1",{p_passcode:code,p_order_token:v.order_token,p_expected_updated_at:v.updated_at,p_amount:amount});await fetchOrders();saveMsg.textContent="Đã lưu tiền thực nhận."}catch(e){saveMsg.textContent="Chưa xác nhận kết quả. Tải lại đơn trước khi thử lại."}finally{this.disabled=false}
 });
 saveDiscount.addEventListener("click",saveOrderDiscount);
 discountType.addEventListener("change",function(){
