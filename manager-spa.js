@@ -63,7 +63,7 @@ function addLotEditor(x,root){let lots=x.lots||[];if(!lots.length)return;let ret
 function addPreorderEditor(x,root){let pre=x.category==='dattruoc'||(x.categories||[]).includes('dattruoc');let f=extraForm(root,'Hình thức bán','<label>Trạng thái<select name="mode"><option value="yes">Đặt trước</option><option value="no">Có sẵn</option></select></label>',f=>{let val=f.elements.mode.value==='yes';if(val===pre)return null;if(!val&&Number(x.stock_qty)===0&&x.stock_qty!=null)throw Error('Tồn bằng 0. Nhập kho trước khi chuyển sang Có sẵn.');return {name:'cct_stock_menu_save_v1',args:{p_product_id:x.id,p_expected_updated_at:x.updated_at,p_visible:null,p_preorder:val},confirm:'Đổi hình thức bán của '+x.name+'?'}});f.elements.mode.value=pre?'yes':'no'}
 
 const workspaces={orders:['order-manager.html','Tạo / sửa đơn · Công cụ cũ ↗'],print:['print-manager.html','In đơn & phiếu ↗'],stock:['inventory-center.html','Kho & giá vốn · Công cụ cũ ↗'],waste:['waste.html','Hàng hỏng & hao hụt ↗'],menu:['menu-manager.html','Sửa sản phẩm · Công cụ cũ ↗'],recipe:['standard-recipe.html','Option & Standard Recipe ↗'],catalog:['product-catalog.html','Danh mục nguyên liệu ↗'],sales:['sales-dashboard.html','Sales Analytics · FIFO']};
-function addWorkspaceTools(r){let keys={orders:['orders','print','receivables'],stock:['stock','waste','recipe'],menu:['menu','recipe','catalog'],sales:['sales']}[r]||[];let el=$('workspaceTools');if(!el)return;el.innerHTML=keys.filter(k=>k!==r).map(k=>'<button class="btn" data-workspace="'+k+'">'+esc(k==='receivables'?'Công nợ · 500 đơn gần nhất':workspaces[k][1])+'</button>').join('');if(!el.children.length)el.innerHTML='<span class="notice">Không có công cụ phụ</span>'}
+function addWorkspaceTools(r){let keys={orders:['orders','print','receivables'],stock:['stock','waste','recipe'],menu:['menu','recipe','catalog'],sales:['sales']}[r]||[];let el=$('workspaceTools');if(!el)return;el.innerHTML=keys.filter(k=>k!==r).map(k=>'<button class="btn" data-workspace="'+k+'">'+esc(k==='receivables'?'Công nợ toàn cửa hàng':workspaces[k][1])+'</button>').join('');if(!el.children.length)el.innerHTML='<span class="notice">Không có công cụ phụ</span>'}
 function openWorkspace(k,productId){if(!state.pass)return;if(k==='receivables'){nativeReceivables();return}if(k==='recipe'){nativeRecipe(productId);return}if(k==='menu'){nativeProduct(productId);return}if(k==='waste'){nativeWaste();return}if(k==='create'){go('orders').then(()=>{if(state.route==='orders'&&state.pass)nativeCreate()});return}if(!workspaces[k])return;if(k==='sales'){go('sales',true);return;}if(k==='orders'){go('orders',true);return;}let [url]=workspaces[k];if(k==='menu'&&productId!=null)url+='?edit='+encodeURIComponent(productId);window.open('./'+url,'_blank','noopener,noreferrer')}
 document.addEventListener('click',e=>{let b=e.target.closest('[data-workspace]');if(b){e.preventDefault();openWorkspace(b.dataset.workspace)}});
 let seenOrders=null,polling=false;
@@ -397,9 +397,22 @@ function nativePayment(o){const valid=v=>v!=null&&v!==''&&Number.isFinite(Number
 
 async function nativeReceivables(){
  const epoch=state.epoch,pass=state.pass;let root=$('screen');root.innerHTML='<p>Đang tải công nợ...</p>';
- try{const rows=await loaders.orders();if(epoch!==state.epoch||pass!==state.pass)return;const active=rows.filter(o=>o.status!=='cancelled');let due=0,received=0,unknown=0,pending=0,over=0;let list=[];
+ try{const rows=await nativeReceivablesHistory(()=>epoch===state.epoch&&pass===state.pass);if(epoch!==state.epoch||pass!==state.pass)return;const active=rows.filter(o=>o.status!=='cancelled');let due=0,received=0,unknown=0,pending=0,over=0;let list=[];
  for(const o of active){let p=nativePayment(o);if(p.unknown)unknown++;else{received+=p.received;if(p.pending)pending++;else{due+=p.outstanding;over+=p.overpaid}}if(p.unknown||p.pending||p.outstanding>0||p.overpaid>0)list.push({o,p});}
- root.innerHTML='<button class="btn" id="backReceivables">← Đơn hàng</button><h2>Công nợ</h2><p class="notice">Phạm vi: '+rows.length+' đơn gần nhất (tối đa 500), không phải toàn bộ lịch sử. Không gồm đơn huỷ.</p><p>Tiền thực nhận đã ghi: <b>'+money(received)+'</b></p><p>Còn phải thu đã xác định: <b>'+money(due)+'</b></p><p>Nhận vượt: '+money(over)+'</p><p>Chưa xác nhận: '+unknown+' · Chưa chốt tổng nhưng đã ghi tiền: '+pending+'</p>'+list.map(({o,p})=>'<div class="card"><b>'+esc(o.order_number)+'</b> · '+esc(o.customer_name)+'<p>'+esc(p.label)+'</p><small>Tổng: '+money(o.total)+' · Đã nhận: '+money(o.payment_received_amount)+'</small></div>').join('');
+ root.innerHTML='<button class="btn" id="backReceivables">← Đơn hàng</button><h2>Công nợ</h2><p class="notice">Phạm vi: '+rows.length+' đơn trong toàn bộ lịch sử. Không gồm đơn huỷ.</p><p>Tiền thực nhận đã ghi: <b>'+money(received)+'</b></p><p>Còn phải thu đã xác định: <b>'+money(due)+'</b></p><p>Nhận vượt: '+money(over)+'</p><p>Chưa xác nhận: '+unknown+' · Chưa chốt tổng nhưng đã ghi tiền: '+pending+'</p>'+list.map(({o,p})=>'<div class="card"><b>'+esc(o.order_number)+'</b> · '+esc(o.customer_name)+'<p>'+esc(p.label)+'</p><small>Tổng: '+money(o.total)+' · Đã nhận: '+money(o.payment_received_amount)+'</small></div>').join('');
  $('backReceivables').onclick=()=>go('orders',true);
  }catch(e){if(epoch===state.epoch){root.innerHTML='<p>'+esc(e.message)+'</p><button class="btn" id="backReceivables">← Đơn hàng</button>';$('backReceivables').onclick=()=>go('orders',true)}}
+}
+
+async function nativeReceivablesHistory(active){
+ let rows=[],cursor={},seen=new Set();
+ while(active()){
+ const page=await rpc('cct_receivables_page_v1',cursor);
+ if(!Array.isArray(page))throw Error('Dữ liệu công nợ không hợp lệ');
+ for(const o of page){if(!o.order_token||seen.has(o.order_token))throw Error('Dữ liệu thay đổi trong khi tải. Vui lòng tải lại.');seen.add(o.order_token);rows.push(o);}
+ if(page.length<500)return rows;
+ const last=page[page.length-1];if(!last.created_at)throw Error('Thiếu mốc phân trang');
+ cursor={p_before_created:last.created_at,p_before_token:last.order_token};
+ }
+ throw Error('Đã dừng tải');
 }
