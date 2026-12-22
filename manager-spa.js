@@ -326,19 +326,23 @@ async function nativeRecipe(id){
  f.onsubmit=e=>{e.preventDefault();let ing=ingredients.find(x=>String(x.id)===f.elements.ingredient.value),q=Number(f.elements.qty.value);if(!p.value||!ing||!Number.isFinite(q)||q<=0||f.elements.unit.value!==ing.unit){msg.textContent='Kiểm tra SKU, định lượng và đơn vị.';return}if(confirm('Lưu định lượng '+q+' '+ing.unit+' '+ing.name+'?'))write('save',{id:editing,product_id:Number(p.value),ingredient_id:Number(ing.id),quantity:q,unit:ing.unit,component_group:f.elements.group.value,notes:f.elements.note.value})};
 }
 
+function v4RecipeEstimate(rows,ingredients,costs,groups,selected){
+ const missing=[],lines=[],pools=new Map();let total=0;
+ const excluded=new Set(groups.flatMap((g,i)=>g[0]==='Sứa khách chọn'?[]:g[1].filter(s=>s!==selected[i])));
+ groups.forEach((g,i)=>{if(!g[1].includes(selected[i]))missing.push('Chưa chọn đúng option: '+g[0]);else if(g[0]!=='Sứa khách chọn'&&!rows.some(x=>ingredients.some(y=>Number(y.id)===Number(x.ingredient_id)&&y.sku===selected[i])))missing.push('Option chưa có định lượng: '+selected[i]);});
+ for(const x of rows){let ing=ingredients.find(i=>Number(i.id)===Number(x.ingredient_id));if(x.ingredient_name==='Sứa khách chọn')ing=ingredients.find(i=>i.sku===selected[groups.findIndex(g=>g[0]==='Sứa khách chọn')]);if(ing&&excluded.has(ing.sku))continue;
+ let q=Number(x.quantity),left=q,cost=0;if(!ing||ing.active===false||ing.unit!==x.unit||!Number.isFinite(q)||q<=0){missing.push(x.ingredient_name+' · SKU hoặc đơn vị chưa đúng');continue}
+ let key=(x.component_group==='sauce'?'sauce:':'ingredient:')+ing.id;if(!pools.has(key)){let lots=x.component_group==='sauce'?(costs.sauces||[]).filter(b=>b.sku===ing.sku).map(b=>({...b,date:b.produced_on,id:b.batch_id})):(costs.lots||[]).filter(b=>Number(b.ingredient_id)===Number(ing.id)).map(b=>({...b,date:b.received_on}));pools.set(key,lots.sort((a,b)=>String(a.date).localeCompare(String(b.date))||Number(a.id)-Number(b.id)).map(b=>({...b,left:Number(b.remaining)})))}
+ for(const b of pools.get(key)){if(b.total_cost==null||b.total_cost===''||Number(b.quantity)<=0||!Number.isFinite(b.left)||b.left<=0)continue;let rate=Number(b.total_cost)/Number(b.quantity);if(!Number.isFinite(rate)||rate<0)continue;let take=Math.min(left,b.left);cost+=take*rate;b.left-=take;left-=take;if(left<=1e-8)break}
+ if(left>1e-8)missing.push(ing.name+' · thiếu '+Number(left.toFixed(4))+' '+ing.unit);else total+=cost;lines.push({name:ing.name,q,unit:ing.unit,cost,missing:left>1e-8});}
+ return {total,missing,lines,ok:rows.length>0&&!missing.length};
+}
 function nativeRecipeCosts(root,p,rows,ingredients,costs){
  if(!p||!costs){root.textContent='Chưa tải được dữ liệu giá vốn dự kiến.';return}
  let groups=[];if(rows.some(x=>x.ingredient_name==='Sứa khách chọn'))groups.push(['Sứa khách chọn',ingredients.filter(i=>String(i.sku).startsWith('NL-SUA-')&&i.active!==false).map(i=>i.sku)]);
  if(p.sku==='AV-016')groups.push(['Loại cơm cháy',['NL-COMCHAY-01','NL-COMCHAY-02']],['Chà bông / Khô gà',['NL-COMCHAY-07','NL-COMCHAY-08']],['Loại sốt',['SOT-MAM-NHI','SOT-THAI']]);
  root.innerHTML='<h3>Giá vốn dự kiến / phần</h3>'+groups.map(([label,skus],i)=>'<label>'+esc(label)+'<select data-cost-choice="'+i+'"><option value="">Chọn một loại</option>'+skus.map(s=>'<option value="'+esc(s)+'">'+esc(ingredients.find(x=>x.sku===s)?.name||s)+'</option>').join('')+'</select></label>').join('')+'<div data-cost-result></div><small>Ước tính từ tồn FIFO hiện tại; không ghi COGS lịch sử hoặc trừ kho.</small>';
- function calculate(){let selected=[...root.querySelectorAll('[data-cost-choice]')].map(x=>x.value),excluded=new Set(groups.flatMap((g,i)=>g[0]==='Sứa khách chọn'?[]:g[1].filter(s=>s!==selected[i]))),missing=[],total=0,lines=[],pools=new Map();
- if(selected.some(s=>!s))missing.push('Chưa chọn đủ option');
- for(let x of rows){let ing=ingredients.find(i=>Number(i.id)===Number(x.ingredient_id));if(x.ingredient_name==='Sứa khách chọn')ing=ingredients.find(i=>i.sku===selected[groups.findIndex(g=>g[0]==='Sứa khách chọn')]);if(ing&&excluded.has(ing.sku))continue;
- let q=Number(x.quantity),left=q,cost=0;if(!ing||ing.unit!==x.unit||!Number.isFinite(q)||q<=0){missing.push(x.ingredient_name+' · SKU hoặc đơn vị chưa đúng');continue}
- let key=(x.component_group==='sauce'?'sauce:':'ingredient:')+ing.id;if(!pools.has(key)){let lots=x.component_group==='sauce'?(costs.sauces||[]).filter(b=>b.sku===ing.sku).map(b=>({...b,date:b.produced_on,id:b.batch_id})):(costs.lots||[]).filter(b=>Number(b.ingredient_id)===Number(ing.id)).map(b=>({...b,date:b.received_on}));pools.set(key,lots.sort((a,b)=>String(a.date).localeCompare(String(b.date))||Number(a.id)-Number(b.id)).map(b=>({...b,left:Number(b.remaining)})))}
- for(let b of pools.get(key)){let rate=Number(b.total_cost)/Number(b.quantity);if(!Number.isFinite(rate)||rate<0||!Number.isFinite(b.left)||b.left<=0)continue;let take=Math.min(left,b.left);cost+=take*rate;b.left-=take;left-=take;if(left<=1e-8)break}
- if(left>1e-8)missing.push(ing.name+' · thiếu '+Number(left.toFixed(4))+' '+ing.unit);else total+=cost;lines.push('<p>'+esc(ing.name)+' · '+q+' '+esc(ing.unit)+' · '+(left>1e-8?'Thiếu vốn':money(cost))+'</p>')}
- let sale=Number((costs.prices||[]).find(x=>Number(x.id)===Number(p.id))?.price),ok=rows.length>0&&!missing.length;root.querySelector('[data-cost-result]').innerHTML=lines.join('')+metric('Giá vốn dự kiến',ok?money(total):'Chưa đủ dữ liệu')+metric('Lãi dự kiến',ok&&sale>0?money(sale-total):'—')+metric('Cost %',ok&&sale>0?(100*total/sale).toFixed(1)+'%':'—')+missing.map(s=>'<p>'+esc(s)+'</p>').join('')}
+ function calculate(){let selected=[...root.querySelectorAll('[data-cost-choice]')].map(x=>x.value),{total,missing,lines,ok}=v4RecipeEstimate(rows,ingredients,costs,groups,selected);let sale=Number((costs.prices||[]).find(x=>Number(x.id)===Number(p.id))?.price);root.querySelector('[data-cost-result]').innerHTML=lines.map(x=>'<p>'+esc(x.name)+' · '+x.q+' '+esc(x.unit)+' · '+(x.missing?'Thiếu vốn':money(x.cost))+'</p>').join('')+metric('Giá vốn dự kiến',ok?money(total):'Chưa đủ dữ liệu')+metric('Lãi dự kiến',ok&&sale>0?money(sale-total):'—')+metric('Cost %',ok&&sale>0?(100*total/sale).toFixed(1)+'%':'—')+missing.map(s=>'<p>'+esc(s)+'</p>').join('')}
  root.querySelectorAll('select').forEach(x=>x.onchange=calculate);calculate();
 }
 
