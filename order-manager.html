@@ -635,7 +635,7 @@ body{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial
         <button id="saveDiscount" class="btn primary">Lưu discount</button>
       </div>
       <div class="muted" style="margin-top:5px">Giảm % chỉ tính trên tiền món, không giảm phí Delivery/AusPost.</div>
-      <div id="deliveryEditor" class="hidden">
+      <div class="delivery-editor"><label for="tipInput">Tips / Bonus ($)</label><input id="tipInput" type="number" min="0" max="999999.99" step=".01" inputmode="decimal"><button id="saveTip" class="btn primary">Lưu Tips</button></div><div id="deliveryEditor" class="hidden">
         <div class="delivery-editor">
           <input id="deliveryInput" inputmode="decimal" placeholder="Nhập phí delivery, ví dụ 8">
           <button id="savePrice" class="btn primary">Lưu giá</button>
@@ -969,6 +969,7 @@ function viewOf(o){
     pickup_time:o.pickup_time||String(o.order_text||"").match(/(?:Giờ pick up|Pickup time):\s*([^\n]+)/i)?.[1]||"",
     subtotal:subtotal,
     delivery_fee:o.delivery_fee!==null&&o.delivery_fee!==undefined?Number(o.delivery_fee):legacy.delivery_fee,
+    tip_amount:Number(o.tip_amount||0),
     discount_type:o.discount_type||"",
     discount_value:o.discount_value!==null&&o.discount_value!==undefined?Number(o.discount_value):null,
     discount_amount:o.discount_amount!==null&&o.discount_amount!==undefined?Number(o.discount_amount):0,
@@ -1314,7 +1315,7 @@ function pricingSummary(v){
   const pending=shipping&&v.delivery_fee==null;
   const subtotal=v.subtotal==null?null:Number(v.subtotal);
   const discount=Number(v.discount_amount||0);
-  const amount=subtotal===null?v.total:Math.max(0,subtotal+(shipping&&!pending?Number(v.delivery_fee):0)-discount);
+  const amount=subtotal===null?v.total:Math.max(0,subtotal+(shipping&&!pending?Number(v.delivery_fee):0)-discount+Number(v.tip_amount||0));
   return {shipping,pending,amount,discount,label:v.language==="en"?(pending?"Provisional total":"Total"):(pending?"Tạm tính":"Tổng")};
 }
 function normalizedOrderText(v){
@@ -1369,6 +1370,7 @@ function buildCopyText(v){
   lines.push(t("Sđt: ","Phone: ")+(v.phone||""));
   if(v.shipping_address)lines.push(t("Địa chỉ: ","Address: ")+v.shipping_address);
   if(pricing.shipping)lines.push("AusPost: "+(pricing.pending?t("Chờ báo giá","To be confirmed"):money(v.delivery_fee)));
+  if(v.tip_amount>0)lines.push("Tips / Bonus: "+money(v.tip_amount));
   if(pricing.discount>0)lines.push("Discount: -"+money(pricing.discount)+(v.discount_type==="percent"&&v.discount_value!==null?" ("+Number(v.discount_value).toFixed(2).replace(".00","")+"%)":""));
   lines.push(t("Ghi chú: ","Note: ")+(v.customer_note&&v.customer_note!=="Không có"?v.customer_note:""));
   return lines.filter(Boolean).join("\n");
@@ -1476,6 +1478,7 @@ function renderOrder(o){
   }else{
     deliveryEditor.classList.add("hidden");deliveryInput.value="";
   }
+  document.getElementById("tipInput").value=String(v.tip_amount||0);
   discountType.value=v.discount_type||"";
   discountInput.value=v.discount_value===null?"":String(v.discount_value);
   discountInput.disabled=!discountType.value;
@@ -1616,6 +1619,13 @@ status.addEventListener("change",function(){
 });
 mode.addEventListener("change",()=>paper.classList.toggle("kitchen",mode.value==="kitchen"));
 savePrice.addEventListener("click",savePricing);
+document.getElementById("saveTip").addEventListener("click",async function(){
+ if(!currentView||currentView.status==="cancelled")return;
+ const v=currentView,tip=Number(document.getElementById("tipInput").value||0);
+ if(!Number.isFinite(tip)||tip<0||tip>999999.99||Math.abs(tip*100-Math.round(tip*100))>1e-6||v.subtotal==null){saveMsg.textContent="Tips hoặc tiền món không hợp lệ.";return}
+ if(!confirm("Lưu Tips "+money(tip)+" cho "+v.order_number+"?"))return;
+ this.disabled=true;try{await rpc("update_print_order_pricing_v3",{p_passcode:code,p_order_token:v.order_token,p_subtotal:v.subtotal,p_delivery_fee:v.delivery_fee,p_discount_type:v.discount_type||null,p_discount_value:v.discount_value,p_tip_amount:tip});await fetchOrders();saveMsg.textContent="Đã lưu Tips."}catch(e){saveMsg.textContent="Chưa xác nhận kết quả. Tải lại đơn trước khi thử lại."}finally{this.disabled=false}
+});
 saveDiscount.addEventListener("click",saveOrderDiscount);
 discountType.addEventListener("change",function(){
   discountInput.disabled=!discountType.value;
@@ -1710,6 +1720,7 @@ function makeReceiptCanvas(v,kitchen){
     if(shipping)add((v.fulfilment_method==="auspost"?"AusPost":"Delivery")+": "+(v.delivery_fee==null?t("Chờ báo giá","To be confirmed"):money(v.delivery_fee)));
     const pricing=pricingSummary(v);
     if(pricing.discount>0)add("Discount: -"+money(pricing.discount)+(v.discount_type==="percent"&&v.discount_value!==null?" ("+Number(v.discount_value).toFixed(2).replace(".00","")+"%)":""),19);
+    if(v.tip_amount>0)add("Tips / Bonus: "+money(v.tip_amount),19);
     add((en?(pricing.pending?"PROVISIONAL TOTAL":"TOTAL"):pricing.label.toUpperCase())+": "+money(pricing.amount),26,true);
   }
   rule();add(t("GHI CHÚ","NOTE"),20,true);add(!v.customer_note||v.customer_note==="Không có"?t("Không có","None"):v.customer_note,20,kitchen);
