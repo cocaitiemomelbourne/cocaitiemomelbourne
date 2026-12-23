@@ -339,8 +339,19 @@ function v4RecipeEstimate(rows,ingredients,costs,groups,selected){
 
  return {total,missing,lines,ok:rows.length>0&&!missing.length};
 }
+function cctSingleRecipeSelection(p,rows,ingredients,chosen){
+ const groups=p.option_groups||[],missing=[],selected=[];
+ for(let i=0;i<groups.length;i++){const g=groups[i],j=chosen[i];if(!Number.isInteger(j)||j<0||j>=g.choices.length){missing.push('Chọn '+g.name);continue}const name=g.choices[j],canonical=name==='Sốt Thái'?'Sốt Thái Đỏ':name;const ing=ingredients.find(x=>x.name===canonical&&x.active!==false);if(!ing){missing.push('Chưa liên kết SKU: '+name);continue}const matches=rows.filter(x=>Number(x.ingredient_id)===Number(ing.id));if(matches.length!==1){missing.push('Cần đúng một định lượng: '+name);continue}selected.push(matches[0])}
+ const fixed=rows.filter(x=>x.component_group!=='jellyfish'&&x.component_group!=='sauce');return {rows:[...fixed,...selected],missing};
+}
 function nativeRecipeCosts(root,p,rows,ingredients,costs){
  if(!p||!costs){root.textContent='Chưa tải được dữ liệu giá vốn dự kiến.';return}
+ if(p.sku==='SU-001'){
+ const groups=p.option_groups||[];if(!groups.length){root.textContent='Chưa tải được option Menu; không thể tính vốn Single.';return}
+ root.innerHTML='<h3>Giá vốn dự kiến / phần</h3>'+groups.map((g,i)=>'<label>'+esc(g.name)+'<select data-single-choice="'+i+'"><option value="">Chọn một loại</option>'+g.choices.map((v,j)=>'<option value="'+j+'">'+esc(g.display_labels?.[j]||v)+'</option>').join('')+'</select></label>').join('')+'<div data-single-result></div>';
+ function calc(){const chosen=[...root.querySelectorAll('[data-single-choice]')].map(x=>x.value===''?-1:Number(x.value)),selection=cctSingleRecipeSelection(p,rows,ingredients,chosen),estimate=v4RecipeEstimate(selection.rows,ingredients,costs,[],[]),missing=[...selection.missing,...estimate.missing],ok=!missing.length&&estimate.ok;root.querySelector('[data-single-result]').innerHTML=estimate.lines.map(x=>'<p>'+esc(x.name)+' · '+x.q+' '+esc(x.unit)+' · '+money(x.cost)+'</p>').join('')+metric('Giá vốn dự kiến',ok?money(estimate.total):'Chưa đủ dữ liệu')+missing.map(x=>'<p>'+esc(x)+'</p>').join('')}
+ root.querySelectorAll('select').forEach(x=>x.onchange=calc);calc();return;
+ }
  let groups=[];if(rows.some(x=>x.ingredient_name==='Sứa khách chọn'))groups.push(['Sứa khách chọn',ingredients.filter(i=>String(i.sku).startsWith('NL-SUA-')&&i.active!==false).map(i=>i.sku)]);
  if(p.sku==='AV-016')groups.push(['Loại cơm cháy',['NL-COMCHAY-01','NL-COMCHAY-02']],['Chà bông / Khô gà',['NL-COMCHAY-07','NL-COMCHAY-08']],['Loại sốt',['SOT-MAM-NHI','SOT-THAI']]);
  root.innerHTML='<h3>Giá vốn dự kiến / phần</h3>'+groups.map(([label,skus],i)=>'<label>'+esc(label)+'<select data-cost-choice="'+i+'"><option value="">Chọn một loại</option>'+skus.map(s=>'<option value="'+esc(s)+'">'+esc(ingredients.find(x=>x.sku===s)?.name||s)+'</option>').join('')+'</select></label>').join('')+'<div data-cost-result></div><small>Ước tính từ tồn FIFO hiện tại; không ghi COGS lịch sử hoặc trừ kho.</small>';
