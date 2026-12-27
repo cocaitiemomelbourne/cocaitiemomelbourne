@@ -1,5 +1,5 @@
-const CCT_BUILD='3.64';
-const CCT_BUILD_DATE='23/12/2026';
+const CCT_BUILD='3.65';
+const CCT_BUILD_DATE='27/12/2026';
 function cctVersionCompare(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return Math.sign(d)}return 0}
 function cctVersionUI(){const label=document.getElementById('cctRunningVersion'),button=document.getElementById('cctCheckUpdate'),status=document.getElementById('cctUpdateStatus');if(!label||!button||!status)return;label.textContent='V'+CCT_BUILD+' · '+CCT_BUILD_DATE;button.onclick=async()=>{button.disabled=true;status.textContent='Đang kiểm tra…';try{const url=new URL('./manager-spa.html',location.href);url.searchParams.set('_check',Date.now());const res=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('HTTP '+res.status);const doc=new DOMParser().parseFromString(await res.text(),'text/html'),src=doc.querySelector('script[src*="manager-spa.js"]')?.getAttribute('src'),latest=src&&new URL(src,url).searchParams.get('v');if(!latest||!/^\d+(\.\d+)+$/.test(latest))throw Error('Không xác định được phiên bản web');const cmp=cctVersionCompare(latest,CCT_BUILD);status.textContent=cmp>0?'Có bản V'+latest+'. Lưu công việc trước khi tải lại.':cmp===0?'Đang chạy bản mới nhất V'+CCT_BUILD:'Web đang công bố bản V'+latest+'; mã đang chạy V'+CCT_BUILD;if(cmp>0&&confirm('Có V'+latest+'. Chỉ tải lại nếu đã lưu mọi thay đổi. Tải lại ngay?')){url.searchParams.delete('_check');url.searchParams.set('v',latest);url.searchParams.set('_reload',Date.now());location.replace(url.href)}}catch(e){status.textContent='Chưa kiểm tra được cập nhật. '+e.message}finally{button.disabled=false}}}
 cctVersionUI();
@@ -168,7 +168,34 @@ async function nativeProduct(id,focusOptions=false){
 function nativePrintDate(v){return v?new Date(v).toLocaleString('en-AU',{timeZone:'Australia/Melbourne'}):'—'}
 function nativeLineMoney(i){let n=i.line_total??(i.unit_price!=null?Number(i.unit_price)*Number(i.qty):null);return n!=null&&Number.isFinite(Number(n))?money(Number(n)):'Chưa có giá'}
 function nativePrintPricing(v){let shipping=['delivery','auspost'].includes(v.fulfilment_method),pending=shipping&&v.delivery_fee==null,discount=Number(v.discount_amount||0),amount=v.subtotal==null?v.total:Math.max(0,Number(v.subtotal)+(shipping&&!pending?Number(v.delivery_fee):0)-discount+Number(v.tip_amount||0));return {shipping,pending,discount,amount,label:pending?'Tạm tính':'Tổng'}}
+function brandedReceiptCanvas(v){
+ const en=v.language==="en",t=(a,b)=>en?b:a,W=384,P=12,R=W-P,U=R-P;
+ const canvas=document.createElement("canvas"),m=canvas.getContext("2d"),ops=[];let y=32;
+ const font=(s,b)=> (b?"bold ":"")+s+"px Arial, sans-serif";
+ function wrap(value,s,b,max){m.font=font(s,b);let out=[],line="";for(const word of String(value??"").split(/\s+/).filter(Boolean)){if(line&&m.measureText(line+" "+word).width>max){out.push(line);line=""}for(const ch of (line?" ":"")+word){if(m.measureText(line+ch).width>max){out.push(line);line=""}line+=ch}}if(line)out.push(line);return out}
+ function txt(value,x,yy,s,b,align="left"){ops.push(c=>{c.font=font(s,b);c.textAlign=align;c.fillText(value,x,yy)})}
+ function line(value,s=21,b=false,center=false){for(const a of wrap(value,s,b,U)){txt(a,center?W/2:P,y,s,b,center?"center":"left");y+=Math.ceil(s*1.3)}}
+ function rule(dash=true){let yy=y+5;ops.push(c=>{c.beginPath();c.setLineDash(dash?[6,4]:[]);c.lineWidth=2;c.moveTo(P,yy);c.lineTo(R,yy);c.stroke();c.setLineDash([])});y+=13}
+ function pair(label,value,s=20,b=false){let val=String(value);m.font=font(s,b);let vw=m.measureText(val).width;let ls=wrap(label,s,b,Math.max(65,U-vw-10));if(vw>U-75){line(label,s,b);line(val,s,b);return}for(let i=0;i<ls.length;i++){txt(ls[i],P,y,s,b);if(i===0)txt(val,R,y,s,b,"right");y+=Math.ceil(s*1.3)}}
+ let top=y;ops.push(c=>{c.lineWidth=3;c.beginPath();c.moveTo(151,top+18);c.lineTo(163,top);c.lineTo(221,top);c.lineTo(233,top+18);c.closePath();c.stroke();for(let i=0;i<4;i++){c.beginPath();c.arc(161+i*20,top+18,10,0,Math.PI);c.stroke()}c.beginPath();c.moveTo(181,top);c.lineTo(181,top+18);c.moveTo(203,top);c.lineTo(203,top+18);c.stroke()});y+=34;
+ line("Có Cái Tiệm",38,true,true);line(t("Ăn vặt ở Melbourne","Vietnamese snacks in Melbourne"),20,true,true);y+=8;line(t("HÓA ĐƠN BÁN HÀNG","SALES RECEIPT"),25,true,true);y+=5;
+ line(t("Mã đơn: ","Order: ")+v.order_number,22,true);line(t("Ngày: ","Date: ")+nativePrintDate(v.created_at),19);line(t("Khách: ","Customer: ")+(v.customer_name||"—"));line(t("SĐT: ","Phone: ")+(v.phone||"—"));
+ line(({pickup:"Pick up Springvale",delivery:"Delivery Melbourne",auspost:"AusPost"})[v.fulfilment_method]||v.fulfilment_method||"—",20,true);
+ if(v.recipient_name&&v.recipient_name!==v.customer_name)line(t("Người nhận: ","Recipient: ")+v.recipient_name);
+ if(v.shipping_address)line(v.shipping_address);if(v.pickup_date)line("Pick up: "+v.pickup_date+(v.pickup_time?" "+String(v.pickup_time).slice(0,5):""));if(v.delivery_date)line("Delivery: "+v.delivery_date);
+ rule();line(t("SẢN PHẨM","ITEMS"),22,true);txt(t("SL × Đơn giá","Qty × Unit price"),P,y,18,true);txt(t("Thành tiền","Amount"),R,y,18,true,"right");y+=25;rule();
+ for(const it of v.items){line(it.name||t("Món","Item"),23,true);if(it.option_text)line(it.option_text,19);let qty=it.qty??1,unit=it.unit_price;pair(String(qty)+(unit!=null?" × "+money(unit):""),nativeLineMoney(it),21);y+=5}
+ rule();let p=nativePrintPricing(v);pair(t("Tiền hàng","Subtotal"),money(v.subtotal),21,true);
+ if(p.shipping)pair(t("Phí giao hàng","Shipping"),p.pending?t("Chờ báo giá","Pending"):money(v.delivery_fee),20);
+ if(p.discount>0)pair("Discount"+(!p.pending&&p.shipping&&Number(v.delivery_fee)>0&&Math.abs(p.discount-Number(v.delivery_fee))<0.005?" (Free shipping)":""),"-"+money(p.discount),20,true);
+ if(Number(v.tip_amount)>0)pair("Tips / Bonus",money(v.tip_amount),20);
+ rule(false);line(p.pending?t("TẠM TÍNH","PROVISIONAL TOTAL"):t("TỔNG THANH TOÁN","TOTAL"),24,true,true);line(money(p.amount)+" AUD",34,true,true);rule(false);
+ if(v.customer_note&&v.customer_note!=="Không có")line(t("Ghi chú: ","Note: ")+v.customer_note,19);
+ line(t("Cảm ơn quý khách đã ủng hộ","Thank you for your support"),20,true,true);line("Có Cái Tiệm!",25,true,true);line("@cocaitiem.o.melbourne",18,false,true);
+ if(y+40>30000)throw Error("Phiếu quá dài.");canvas.width=W;canvas.height=y+40;const c=canvas.getContext("2d");c.fillStyle="#fff";c.fillRect(0,0,W,canvas.height);c.fillStyle=c.strokeStyle="#000";c.textBaseline="top";ops.forEach(f=>f(c));let pixels=c.getImageData(0,0,W,canvas.height);for(let i=0;i<pixels.data.length;i+=4){let z=pixels.data[i]<160?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=z;pixels.data[i+3]=255}c.putImageData(pixels,0,0);return canvas;
+}
 function nativeReceiptCanvas(v,kitchen){
+ if(!kitchen)return brandedReceiptCanvas(v);
   const en=v.language==="en",t=(vi,english)=>en?english:vi;
   // 384 dots is the printer's stated printable width on 58 mm paper.
   const width=384,pad=16,usable=width-pad*2,lines=[];
