@@ -1113,11 +1113,12 @@ function addEditorRow(item,target=editRows){
   });
 }
 
-function renderEditor(v){
+let getCostEdit;function renderEditor(v){
   editRows.innerHTML="";
   const items=Array.isArray(v.items)?v.items:[];
   if(items.length)items.forEach(item=>addEditorRow(item));
   else addEditorRow();
+  getCostEdit=bindInlineCosts(editRows,v.order_token,(name,args)=>rpc(name,{p_passcode:code,...args}));
   editMsg.textContent="";
 }
 
@@ -1146,7 +1147,7 @@ function addCustomEditorRow(item,target=editRows){
   row.className="edit-row custom-row";
   row.dataset.custom="true";
   row.innerHTML='<div class="custom-label">Món ngoài menu • không trừ tồn kho</div>'+
-    (target===manualRows?'<label style="grid-column:1/-1">Giá vốn / đơn vị (AUD) <input class="custom-cost" type="number" min="0" max="1000000" step="0.01" placeholder="Nhập sau"></label>':'')+
+    '<label class="edit-price-wrap" style="grid-column:1/-1">Giá vốn / đơn vị (AUD)<input class="custom-cost" type="number" inputmode="decimal" min="0" max="1000000" step=".01" '+(target===editRows&&item.name?'disabled placeholder="Đang tải…"':'placeholder="Nhập sau"')+'></label>'+
     ''+
     '<input class="custom-name" type="text" maxlength="200" value="'+esc(item.name||"")+'" placeholder="Tên món" aria-label="Tên món ngoài menu">'+
     '<input class="qty-input" type="number" min="1" max="99999" step="1" value="'+esc(item.qty||1)+'" aria-label="Số lượng">'+
@@ -1406,9 +1407,12 @@ async function saveEditedItems(){
   if(payload.some(x=>x.is_custom&&(!x.name||x.name.length>200||x.unit_price===null||!Number.isFinite(x.unit_price)||x.unit_price<0||x.unit_price>1000000||Math.abs(x.unit_price*100-Math.round(x.unit_price*100))>0.000001))){editMsg.textContent="Món ngoài menu cần tên và đơn giá hợp lệ, tối đa 2 chữ số thập phân.";return}
   saveItems.disabled=true;saveItems.textContent="Đang lưu...";
   try{
-    await rpc("update_order_items_v3",{p_passcode:code,p_order_token:currentView.order_token,p_items:payload});
+    const edit=await getCostEdit(payload);
+    if(edit==='unchanged'){editMsg.textContent="Chưa có thay đổi.";saveItems.disabled=false;saveItems.textContent="Lưu thay đổi món";return}
+    if(edit)await rpc("cct_edit_offmenu_v1",{p_passcode:code,...edit});
+    else await rpc("update_order_items_v3",{p_passcode:code,p_order_token:currentView.order_token,p_items:payload});
     await fetchOrders();
-    editMsg.textContent="Đã lưu món, đơn giá và tính lại tổng đơn ✓";
+    editMsg.textContent=edit&&edit.p_items===null?"Đã lưu giá vốn ✓":"Đã lưu món, đơn giá và tính lại tổng đơn ✓";
   }catch(e){
     if(String(e.message).includes("invalid_custom_item"))editMsg.textContent="Kiểm tra lại tên, số lượng và đơn giá món ngoài menu.";
     else if(String(e.message).includes("insufficient_stock"))editMsg.textContent="Không đủ tồn kho cho một trong các món mới.";
@@ -1429,6 +1433,38 @@ function translateReceiptLabels(language){
   paper.lang=language;
 }
 
+function bindInlineCosts(host,token,call){
+ const rows=()=>Array.from(host.children).filter(r=>r.querySelector('.eq,.qty-input'));
+ const initial=rows();
+ const snapshot=()=>JSON.stringify(rows().map(r=>[initial.indexOf(r),...Array.from(r.querySelectorAll('select,input:not(.custom-cost)')).map(el=>el.value)]));
+ const before=snapshot();
+ let expected=[],error=false;
+ const inputs=initial.map(r=>r.querySelector('.custom-cost'));
+ const ready=inputs.some(Boolean)?call('cct_offmenu_v1',{p_token:token,p_change:null}).then(data=>{
+ expected=data;
+ inputs.forEach((el,idx)=>{
+ if(!el)return;
+ const rec=data.find(x=>x.idx===idx);
+ if(!rec){el.parentElement.remove();return}
+ if(rec.line.name.trim()!==initial[idx].querySelector('.custom-name').value.trim())throw Error();
+ el.required=rec.amount!=null;el.value=rec.amount??'';el.disabled=false;el.placeholder='Chưa nhập';
+ });
+ }).catch(()=>{error=true;inputs.forEach(el=>{if(el)el.placeholder='Lỗi tải vốn'})}):Promise.resolve();
+ return async items=>{
+ await ready;
+ if(error)throw Error('Không tải được giá vốn. Mở lại đơn.');
+ if(initial.some((r,i)=>inputs[i]&&host.contains(r)&&inputs[i].required&&!inputs[i].value))throw Error('Nhập giá vốn hoặc giữ giá cũ.');
+ const only=before===snapshot(),costs=[];
+ rows().forEach((r,idx)=>{
+ const el=r.querySelector('.custom-cost');if(!el)return;
+ if(!el.checkValidity()||el.validity.badInput)throw Error('Kiểm tra giá vốn.');
+ if(el.value!=='')costs.push({idx,amount:Number(el.value)});
+ });
+ if(only&&!costs.some(c=>c.amount!==expected.find(e=>e.idx===c.idx)?.amount))return 'unchanged';
+ if(!expected.length&&!costs.length)return null;
+ return {p_token:token,p_expected:expected,p_items:only?null:items,p_costs:costs};
+ };
+}
 function offMenuEditor(root,order){
  const box=document.createElement('section');root.append(box);
  const call=change=>rpc('cct_offmenu_v1',{p_passcode:code,p_token:order.order_token,p_change:change});
