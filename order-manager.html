@@ -677,7 +677,7 @@ body{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial
 
   <div class="edit-items card">
     <h3>Sửa món trong đơn</h3>
-    <div class="muted">Món trong menu tự điều chỉnh tồn kho. Có thể sửa <b>Đơn giá</b> riêng cho đơn này; giá trên menu/web không thay đổi. Bán theo gram/ml dùng nguyên liệu FIFO khi đơn hoàn thành. Món ngoài menu không liên kết kho sẽ chưa tự tính được vốn.</div>
+    <div class="muted">Món trong menu tự điều chỉnh tồn kho. Có thể sửa <b>Đơn giá</b> riêng cho đơn này; giá trên menu/web không thay đổi. Bán theo gram/ml dùng nguyên liệu FIFO khi đơn hoàn thành. Món ngoài menu có thể nhập vốn khi tạo đơn hoặc trong chi tiết đơn.</div>
     <div id="editRows"></div>
     <div class="edit-actions">
       <button id="addItemRow" class="btn alt">+ Thêm món trong menu</button>
@@ -695,7 +695,7 @@ body{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial
 <label style="flex:1;min-width:160px">Ngày nhận hàng<input id="receiptDateInput" type="date" style="display:block;width:100%;padding:10px;border:1px solid #d8cec3;border-radius:9px"></label>
 <label id="receiptTimeWrap" style="flex:1;min-width:130px">Giờ Pick up<input id="receiptTimeInput" type="time" style="display:block;width:100%;padding:10px;border:1px solid #d8cec3;border-radius:9px"></label>
 <button id="saveReceiptDate" class="btn primary" type="button">Lưu ngày nhận</button></div>
-<div id="receiptDateMsg" class="muted" role="status" style="margin-top:8px">Chọn một đơn để chỉnh ngày nhận hàng.</div></div>
+<div id="offMenuCosts"></div><div id="receiptDateMsg" class="muted" role="status" style="margin-top:8px">Chọn một đơn để chỉnh ngày nhận hàng.</div></div>
 
     <div class="preview-card card">
       <div id="imageStatus" class="muted" role="status"></div>
@@ -1127,6 +1127,8 @@ function addCustomEditorRow(item,target=editRows){
   row.className="edit-row custom-row";
   row.dataset.custom="true";
   row.innerHTML='<div class="custom-label">Món ngoài menu • không trừ tồn kho</div>'+
+    (target===manualRows?'<label style="grid-column:1/-1">Giá vốn / đơn vị (AUD) <input class="custom-cost" type="number" min="0" max="1000000" step="0.01" placeholder="Nhập sau"></label>':'')+
+    ''+
     '<input class="custom-name" type="text" maxlength="200" value="'+esc(item.name||"")+'" placeholder="Tên món" aria-label="Tên món ngoài menu">'+
     '<input class="qty-input" type="number" min="1" max="99999" step="1" value="'+esc(item.qty||1)+'" aria-label="Số lượng">'+
     '<input class="custom-price" type="number" min="0" max="1000000" step="0.01" value="'+esc(item.unit_price??"")+'" placeholder="Đơn giá AUD" aria-label="Đơn giá AUD">'+
@@ -1141,7 +1143,7 @@ function editorPayload(target=editRows){
     if(row.dataset.measured==="true")return measuredPayload(row,qty);
     if(row.dataset.custom==="true"){
       const price=row.querySelector(".custom-price").value.trim();
-      return {is_custom:true,name:row.querySelector(".custom-name").value.trim(),qty,
+      return {is_custom:true,manual_unit_cost:row.querySelector(".custom-cost")?.value||null,name:row.querySelector(".custom-name").value.trim(),qty,
         unit_price:price===""?null:Number(price),option_text};
     }
     const priceInput=row.querySelector(".override-price");
@@ -1409,7 +1411,32 @@ function translateReceiptLabels(language){
   paper.lang=language;
 }
 
+function offMenuEditor(root,order){
+ const box=document.createElement('section');root.append(box);
+ const call=change=>rpc('cct_offmenu_v1',{p_passcode:code,p_token:order.order_token,p_change:change});
+ async function draw(){
+ try{
+ const rows=await call(null);if(!box.isConnected)return;
+ box.replaceChildren();
+ for(const r of rows){
+ const wrap=document.createElement('div');wrap.style.cssText='padding:12px;margin:10px 0;background:#f2f7f4;border-radius:12px;color:#153b34';
+ wrap.innerHTML='<strong></strong><label style="display:block;margin:8px 0">Giá vốn / đơn vị (AUD) <input type="number" min="0" max="1000000" step="0.01" required placeholder="Chưa nhập" style="width:115px;padding:8px;font-size:16px"></label><button type="button" class="btn">Lưu giá vốn</button> <span role="status"></span>';
+ const input=wrap.querySelector('input'),button=wrap.querySelector('button'),msg=wrap.querySelector('span');
+ wrap.querySelector('strong').textContent='Ngoài menu · '+r.line.qty+' × '+r.line.name;
+ input.value=r.amount??'';
+ input.oninput=()=>msg.textContent=input.validity.valid?'Tổng vốn $'+(input.valueAsNumber*r.line.qty).toFixed(2):'Chưa đủ vốn';input.oninput();
+ button.onclick=async()=>{if(!input.reportValidity())return;const amount=input.valueAsNumber;button.disabled=input.disabled=true;
+ try{await call({idx:r.idx,line:r.line,previous:r.amount,amount});r.amount=amount;input.oninput();msg.textContent+=' · Đã lưu'}
+ catch{msg.textContent='Chưa lưu được. Mở lại đơn để kiểm tra.'}
+ finally{button.disabled=input.disabled=false}};
+ box.append(wrap);
+ }
+ }catch{box.textContent='Không tải được giá vốn ngoài menu. Mở lại đơn để thử lại.'}
+ }
+ if(order.order_token&&(!Array.isArray(order.order_items)||!order.order_items.length||order.order_items.some(i=>i.is_custom&&i.sale_mode!=='measured')))draw();
+}
 function renderOrder(o){
+ document.getElementById("offMenuCosts").replaceChildren();offMenuEditor(document.getElementById("offMenuCosts"),o);
   const receiptDateInput=document.getElementById("receiptDateInput"),receiptTimeInput=document.getElementById("receiptTimeInput"),receiptTimeWrap=document.getElementById("receiptTimeWrap");
   const isPickup=String(o.fulfilment_method||"").toLowerCase()==="pickup";
   receiptDateInput.value=String(isPickup?(o.pickup_date||""):(o.delivery_date||"")).slice(0,10);
