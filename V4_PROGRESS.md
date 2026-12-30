@@ -47,3 +47,10 @@ Use free ephemeral PostgreSQL with schema/trigger parity, synthetic data only. N
 Test 70 target lines with synthetic equivalents and compare stock, FIFO allocations and order money; distinguish approved exception from ordinary ID-only rows and null-ID add-on. No real write until explicit approval. Exact private mapping must be recovered, never guessed or published.
 
 Next: inspect functional commit patches and compare with V4 implementation, record per-commit evidence and conflicts, then run eight suites. No step is complete.
+
+## Continuation — inventory/FIFO partial review
+- a619810b67c7: inspected recipe FIFO patch; V4 already contains v4RecipeEstimate with unknown-cost consumption, known-cost subtotal and missing/shortage flags. No overwrite needed.
+- 278d070f1dca: inspected retail FIFO patch; V4 already contains unknownRetail consumption and retains additional chronological waste handling. Added regression for unknown-cost lot followed by known-cost lot in commit 8fb2e0b49fe5df118ecf8783a6c735da0304bf0c. Test not yet run.
+- 585915557973: inspected HTML patch; only V3.55→3.56 cache version bump, excluded to preserve V4 isolation.
+- bf933138fd5d and 62b2cb4b5454: inspected portions of patches and confirmed V4 has stockLimit independent of preorder category and unlock on explicit stock rejection. Remaining full diff review and preorder creation vs completion distinction unresolved; do not mark complete. Existing POS blocks zero stock and treats null as unlimited; do not blindly port this behavior.
+- No other commits completed; remaining 25 commits not reviewed in this continuation. Step 1 remains in progress; step 2 not started. No production access or deployment.
