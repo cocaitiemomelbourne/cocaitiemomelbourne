@@ -191,7 +191,10 @@ document.addEventListener('click',async e=>{
  let order=(state.data.orders||[]).find(x=>x.order_token===b.dataset.nativeEdit);
  if(!order||!Array.isArray(order.order_items)||!order.order_items.length){alert('Đơn cũ chưa có dữ liệu món có cấu trúc. Không thể sửa an toàn tại đây.');return}
  let original=order.order_items;
- const custom=i=>i.is_custom===true||i.sale_mode==='measured'||!i.id;
+ const custom=i=>i.is_custom===true||i.sale_mode==='measured';
+ const legacyAddon=i=>!i.id&&String(i.name||'').trim().toLowerCase()==='extra trứng non';
+ if(original.some(i=>!i.id&&!custom(i)&&!legacyAddon(i))){alert('Đơn có món chưa liên kết ID sản phẩm. Cần đối soát SKU trước khi sửa.');return}
+ if(original.some(legacyAddon)){alert('Đơn có add-on hợp lệ. Chưa hỗ trợ lưu lại add-on qua API cũ; giữ nguyên đơn để tránh thay đổi kho.');return}
  if(original.some(i=>i.sale_mode==='measured'&&(!Array.isArray(i.cost_components)||!i.cost_components.length))){alert('Món cân gram thiếu liên kết giá vốn. Cần khôi phục dữ liệu trước khi sửa.');return}
  let epoch=state.epoch,root=$('detailBody');b.disabled=true;let catalog;
  try{catalog=arr(await rpc('get_order_editor_products_v1'))}catch(err){b.disabled=false;alert(err.message);return}
