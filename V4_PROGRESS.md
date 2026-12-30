@@ -54,3 +54,16 @@ Next: inspect functional commit patches and compare with V4 implementation, reco
 - 585915557973: inspected HTML patch; only V3.55→3.56 cache version bump, excluded to preserve V4 isolation.
 - bf933138fd5d and 62b2cb4b5454: inspected portions of patches and confirmed V4 has stockLimit independent of preorder category and unlock on explicit stock rejection. Remaining full diff review and preorder creation vs completion distinction unresolved; do not mark complete. Existing POS blocks zero stock and treats null as unlimited; do not blindly port this behavior.
 - No other commits completed; remaining 25 commits not reviewed in this continuation. Step 1 remains in progress; step 2 not started. No production access or deployment.
+
+## PAUSED — owner instruction, 2026-12-30
+Stop V4 development immediately. No further integration, tests, database setup, reconciliation or deployment until owner explicitly resumes.
+
+Committed work in the recent sessions (v4-development only):
+- 18af400168c7c135ecf81b2fde32616472a5c30b — add FIFO reference suite to offline CI matrix; no verified run.
+- 5a5a1afbbfffd8a665294c1309d6015aaeb714f5 — create progress log and inventory of 30 main commits.
+- 8fb2e0b49fe5df118ecf8783a6c735da0304bf0c — add retail FIFO regression; untested, correctness not verified.
+- 9467cef55f75d99697a911f5ab2052be8b7fc5b6 — record partial FIFO/POS review.
+
+Unfinished: step 1: 3 commits reviewed, 2 partially reviewed, 25 not reviewed; POS preorder vs completion and unknown stock unresolved. No functional integration commit in these sessions. Step 2: 0/8 suites verified. Step 3: no test DB created. Step 4: no 70-line verification or real data update. Preserve all approved business decisions.
+
+Impact: recent writes were confined to v4-development (CI, test and progress files); no edits to main, V2/V3 or live app deployment, and no production database writes performed in these sessions. Main comparison against recorded baseline fb48caf: identical, ahead 0, behind 0. This is not an independent audit of external deployments or database activity by others. No paid resources created. Await owner instruction.
