@@ -426,6 +426,7 @@ const historicalNames=new Map([[6,'Bánh tráng Dẻo Tôm Sốt Me Bơ'],[14,'B
 
 function historicalUnitPrice(item,order){
  const q=Number(item.qty)||0;if(q<=0)return null;
+ if(items(order).length===1&&order.subtotal!=null&&String(order.subtotal).trim()!==''&&Number.isFinite(Number(order.subtotal))&&Number(order.subtotal)>=0)return Number(order.subtotal)/q;
  const name=String(item.name||historicalNames.get(Number(item.id??item.product_id))||'').trim();if(!name)return null;
  const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const pattern=new RegExp('^\\s*'+q+'\\s*(?:[x×]\\s*)?'+escaped+'(?:\\s+\\d+(?:\\.\\d+)?\\s*(?:g|kg|ml))?\\s*\\$\\s*([0-9]+(?:\\.[0-9]{1,2})?)\\s*$','i');
