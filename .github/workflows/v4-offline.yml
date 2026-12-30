@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [sales, recipe, stock, finance, pos, option-domain, receipt-price]
+        suite: [sales, recipe, stock, finance, pos, option-domain, receipt-price, fifo-reference]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
