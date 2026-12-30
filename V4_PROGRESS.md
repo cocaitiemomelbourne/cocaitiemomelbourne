@@ -67,3 +67,7 @@ Committed work in the recent sessions (v4-development only):
 Unfinished: step 1: 3 commits reviewed, 2 partially reviewed, 25 not reviewed; POS preorder vs completion and unknown stock unresolved. No functional integration commit in these sessions. Step 2: 0/8 suites verified. Step 3: no test DB created. Step 4: no 70-line verification or real data update. Preserve all approved business decisions.
 
 Impact: recent writes were confined to v4-development (CI, test and progress files); no edits to main, V2/V3 or live app deployment, and no production database writes performed in these sessions. Main comparison against recorded baseline fb48caf: identical, ahead 0, behind 0. This is not an independent audit of external deployments or database activity by others. No paid resources created. Await owner instruction.
+
+
+## 2026-12-31 · V2 workflow comparison
+Ported stock detail refresh, newest-first lot editor, note restoration, used quantity validation, stock history and FIFO detail, count comparison, and Vietnamese/SKU order search to development JS. V4-specific validation and disabled HTML entry retained. Isolated JS simulations only (11 stock assertions plus notes, used quantity and search). No V4 deployment or DB changes. These checks do not certify the eight V4 suites or reconciliation gate. Still review report revision refresh and linked options.
