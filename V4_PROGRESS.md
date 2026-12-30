@@ -71,3 +71,6 @@ Impact: recent writes were confined to v4-development (CI, test and progress fil
 
 ## 2026-12-31 · V2 workflow comparison
 Ported stock detail refresh, newest-first lot editor, note restoration, used quantity validation, stock history and FIFO detail, count comparison, and Vietnamese/SKU order search to development JS. V4-specific validation and disabled HTML entry retained. Isolated JS simulations only (11 stock assertions plus notes, used quantity and search). No V4 deployment or DB changes. These checks do not certify the eight V4 suites or reconciliation gate. Still review report revision refresh and linked options.
+
+## Order totals · 2026-12-31
+Development UI checks completed-order pricing and the saved discount response, with itemized discrepancies in reports. No V4 deployment. Isolated checks only, pending full integration tests including parity with server pricing rules.
