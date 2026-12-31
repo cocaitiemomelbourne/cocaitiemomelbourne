@@ -732,7 +732,7 @@ document.addEventListener("DOMContentLoaded", function () {
         "/rest/v1/products" +
         "?select=id,name,price,category,categories,emoji,description,image_url,sort_order,is_active,stock_qty,option_groups,is_featured" +
         "&is_active=eq.true" +
-        "&or=(stock_qty.is.null,stock_qty.gt.0,category.eq.dattruoc,categories.cs.{dattruoc})" +
+        "&cost_only=not.is.true" +
         "&order=sort_order.asc,id.asc";
 
       const response = await fetch(url, {
@@ -749,6 +749,9 @@ document.addEventListener("DOMContentLoaded", function () {
       const data = await response.json();
 
       PRODUCTS = data.map(function (p) {
+        if (p.stock_qty === 0 || p.stock_qty === '0') {
+          p.categories = Array.from(new Set([...(p.categories || []),p.category,'dattruoc'].filter(Boolean)));
+        }
         return {
           id: p.id,
           name: p.name,
