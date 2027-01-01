@@ -75,9 +75,9 @@ function mountStockLog(x,root){
  if(retail){
  const [history,info]=await Promise.all([rpc('cct_stock_history_v2',{p_product_id:x.id,p_limit:50}).catch(()=>null),rpc('cct_retail_stock_reconciliation_v1',{p_product_id:x.id}).catch(()=>null)]);
  if(!panel.isConnected)return;
- body.innerHTML=(info?entry('Tồn web '+(info.menu_stock??'—'),'FIFO '+(info.fifo_balance??'—'))+
- section('Số dư từng lô',sortedStockLots(info.lots),l=>entry('#'+l.id,l.received_on,'Nhập '+l.quantity,'Còn '+l.remaining))+
- section('Đơn gần đây',info.orders,l=>entry(l.order_number,labels[l.status]||l.status,l.quantity+' phần',l.deducted==='true'?'Đã ghi trừ đủ':l.deducted==='false'?'Chưa ghi trừ đủ':'Chưa có thông tin trừ kho'))+
+ body.innerHTML=(info?entry('Tồn web '+(info.menu_stock??'—'),x.plan?.length&&info.fifo_balance==null?'FIFO theo nguyên liệu':'FIFO '+(info.fifo_balance??'—'))+
+ (x.plan?.length&&!info.lots?.length?'':section('Số dư từng lô',sortedStockLots(info.lots),l=>entry('#'+l.id,l.received_on,'Nhập '+l.quantity,'Còn '+l.remaining)))+
+ section('Đơn gần đây',info.orders,l=>entry(l.order_number,labels[l.status]||l.status,l.quantity+' phần',l.recipe_fifo&&x.plan?.length?'Theo nguyên liệu · Xem giá vốn trong Báo cáo':l.deducted==='true'?'Đã ghi trừ đủ':l.deducted==='false'?'Chưa ghi trừ đủ':'Chưa có thông tin trừ kho'))+
  section('Hao hụt',info.waste,e=>entry(e.occurred_on,e.quantity+' phần',e.voided?'Đã hủy':'Đã ghi')):'Không tải được đối chiếu FIFO.')+
  section('Điều chỉnh tồn',history,e=>entry(String(e.changed_at||'').slice(0,10),(e.old_qty??'—')+' → '+(e.new_qty??'—'),e.reason||e.action,e.note));
  }else{
