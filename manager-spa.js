@@ -1,5 +1,5 @@
-const CCT_BUILD='3.83';
-const CCT_BUILD_DATE='31/12/2026';
+const CCT_BUILD='3.84';
+const CCT_BUILD_DATE='01/01/2027';
 function cctVersionCompare(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return Math.sign(d)}return 0}
 function cctVersionUI(){const label=document.getElementById('cctRunningVersion'),button=document.getElementById('cctCheckUpdate'),status=document.getElementById('cctUpdateStatus');if(!label||!button||!status)return;label.textContent='V'+CCT_BUILD+' · '+CCT_BUILD_DATE;button.onclick=async()=>{button.disabled=true;status.textContent='Đang kiểm tra…';try{const url=new URL('./manager-spa.html',location.href);url.searchParams.set('_check',Date.now());const res=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('HTTP '+res.status);const doc=new DOMParser().parseFromString(await res.text(),'text/html'),src=doc.querySelector('script[src*="manager-spa.js"]')?.getAttribute('src'),latest=src&&new URL(src,url).searchParams.get('v');if(!latest||!/^\d+(\.\d+)+$/.test(latest))throw Error('Không xác định được phiên bản web');const cmp=cctVersionCompare(latest,CCT_BUILD);status.textContent=cmp>0?'Có bản V'+latest+'. Lưu công việc trước khi tải lại.':cmp===0?'Đang chạy bản mới nhất V'+CCT_BUILD:'Web đang công bố bản V'+latest+'; mã đang chạy V'+CCT_BUILD;if(cmp>0&&confirm('Có V'+latest+'. Chỉ tải lại nếu đã lưu mọi thay đổi. Tải lại ngay?')){url.searchParams.delete('_check');url.searchParams.set('v',latest);url.searchParams.set('_reload',Date.now());location.replace(url.href)}}catch(e){status.textContent='Chưa kiểm tra được cập nhật. '+e.message}finally{button.disabled=false}}}
 cctVersionUI();
@@ -80,9 +80,9 @@ function mountStockLog(x,root){
  if(retail){
  const [history,info]=await Promise.all([rpc('cct_stock_history_v2',{p_product_id:x.id,p_limit:50}).catch(()=>null),rpc('cct_retail_stock_reconciliation_v1',{p_product_id:x.id}).catch(()=>null)]);
  if(!panel.isConnected)return;
- body.innerHTML=(info?entry('Tồn web '+(info.menu_stock??'—'),'FIFO '+(info.fifo_balance??'—'))+
- section('Số dư từng lô',sortedStockLots(info.lots),l=>entry('#'+l.id,l.received_on,'Nhập '+l.quantity,'Còn '+l.remaining))+
- section('Đơn gần đây',info.orders,l=>entry(l.order_number,labels[l.status]||l.status,l.quantity+' phần',l.deducted==='true'?'Đã ghi trừ đủ':l.deducted==='false'?'Chưa ghi trừ đủ':'Chưa có thông tin trừ kho'))+
+ body.innerHTML=(info?entry('Tồn web '+(info.menu_stock??'—'),x.plan?.length&&info.fifo_balance==null?'FIFO theo nguyên liệu':'FIFO '+(info.fifo_balance??'—'))+
+ (x.plan?.length&&!info.lots?.length?'':section('Số dư từng lô',sortedStockLots(info.lots),l=>entry('#'+l.id,l.received_on,'Nhập '+l.quantity,'Còn '+l.remaining)))+
+ section('Đơn gần đây',info.orders,l=>entry(l.order_number,labels[l.status]||l.status,l.quantity+' phần',l.recipe_fifo&&x.plan?.length?'Theo nguyên liệu · Xem giá vốn trong Báo cáo':l.deducted==='true'?'Đã ghi trừ đủ':l.deducted==='false'?'Chưa ghi trừ đủ':'Chưa có thông tin trừ kho'))+
  section('Hao hụt',info.waste,e=>entry(e.occurred_on,e.quantity+' phần',e.voided?'Đã hủy':'Đã ghi')):'Không tải được đối chiếu FIFO.')+
  section('Điều chỉnh tồn',history,e=>entry(String(e.changed_at||'').slice(0,10),(e.old_qty??'—')+' → '+(e.new_qty??'—'),e.reason||e.action,e.note));
  }else{
